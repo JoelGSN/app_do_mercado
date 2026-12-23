@@ -1,5 +1,15 @@
+import { createRequire } from 'node:module';
 import pdfParse from 'pdf-parse/lib/pdf-parse.js';
 import { canParseSefazMg, parseSefazMgNfce } from './parsers/sefazMgParser.js';
+
+// Referência estática para garantir que o bundler serverless (Vercel @vercel/nft) inclua o pdf.js interno
+const require = createRequire(import.meta.url);
+try {
+  require.resolve('pdf-parse/lib/pdf.js/v1.10.100/build/pdf.js');
+  require.resolve('pdf-parse/lib/pdf.js/v1.10.100/build/pdf.worker.js');
+} catch {
+  // ignora caso a versão interna do pdf-parse seja outra
+}
 
 const PARSERS = [
   {

@@ -1,3 +1,4 @@
+import fs from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import express from 'express';
@@ -48,16 +49,20 @@ export function createApp(dbProvider = getDb) {
   app.use('/api/supermercados', createSupermercadosRouter(dbProvider));
   app.use('/api/notas', createNotasRouter(dbProvider));
 
-  // Arquivos estáticos do frontend
+  // Arquivos estáticos do frontend (compatível com ambiente local e serverless Vercel)
   app.use(express.static(config.frontendDir));
 
-  app.get('*', (req, res, next) => {
+  app.get('*', async (req, res, next) => {
     if (req.path.startsWith('/api/')) {
       return res.status(404).json({ erro: 'Rota da API não encontrada.' });
     }
-    return res.sendFile(path.join(config.frontendDir, 'index.html'), (err) => {
-      if (err) next(err);
-    });
+    try {
+      const html = await fs.readFile(path.join(config.frontendDir, 'index.html'), 'utf8');
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      return res.status(200).send(html);
+    } catch (err) {
+      return next(err);
+    }
   });
 
   // Tratamento global de erros
