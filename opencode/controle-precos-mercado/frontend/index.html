@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="/css/styles.css" />
 </head>
 <body>
-  <header class="topbar">
+  <header id="app-topbar" class="topbar hidden">
     <div class="topbar-inner">
       <div class="brand">
         <span class="brand-icon" aria-hidden="true">🛒</span>
@@ -16,9 +16,13 @@
           <p class="brand-sub">Histórico real de supermercado (NFC-e)</p>
         </div>
       </div>
-      <button id="btn-menu-toggle" class="menu-toggle" type="button" aria-label="Abrir menu" aria-expanded="false">
-        ☰ Menu
-      </button>
+      <div class="topbar-actions">
+        <span id="usuario-logado-label" class="user-pill"></span>
+        <button id="btn-logout" class="btn btn-secondary btn-sm" type="button">Sair</button>
+        <button id="btn-menu-toggle" class="menu-toggle" type="button" aria-label="Abrir menu" aria-expanded="false">
+          ☰ Menu
+        </button>
+      </div>
     </div>
     <nav id="main-nav" class="nav" aria-label="Menu principal">
       <button class="nav-btn active" data-view="dashboard" type="button">Dashboard</button>
@@ -27,10 +31,61 @@
       <button class="nav-btn" data-view="historico" type="button">Histórico de Produtos</button>
       <button class="nav-btn" data-view="produtos" type="button">Cadastro de Produtos</button>
       <button class="nav-btn" data-view="supermercados" type="button">Cadastro de Supermercados</button>
+      <button class="nav-btn" data-view="usuarios" type="button">Usuários</button>
     </nav>
   </header>
 
-  <main class="container">
+  <!-- TELAS DE AUTENTICAÇÃO -->
+  <section id="auth-container" class="auth-wrapper hidden">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <span class="brand-icon" aria-hidden="true">🛒</span>
+        <h1>Controle de Preços</h1>
+        <p class="help-text">Histórico real de supermercado (NFC-e)</p>
+      </div>
+
+      <div id="auth-alert" class="alert hidden" role="alert"></div>
+
+      <!-- CADASTRO INICIAL -->
+      <form id="form-cadastro-inicial" class="form-grid hidden">
+        <h2>Cadastrar Usuário Inicial</h2>
+        <p class="help-text">Nenhum usuário cadastrado ainda. Crie o primeiro acesso do sistema.</p>
+        <label>
+          Nome completo *
+          <input id="setup-nome" type="text" required placeholder="Ex: Joel Neto" />
+        </label>
+        <label>
+          Usuário ou e-mail *
+          <input id="setup-login" type="text" required minlength="3" placeholder="Ex: joel" />
+        </label>
+        <label>
+          Senha *
+          <input id="setup-senha" type="password" required minlength="4" placeholder="Mínimo 4 caracteres" />
+        </label>
+        <label>
+          Confirmar senha *
+          <input id="setup-senha-conf" type="password" required minlength="4" placeholder="Repita a senha" />
+        </label>
+        <button class="btn btn-primary" type="submit">Cadastrar e Entrar</button>
+      </form>
+
+      <!-- LOGIN -->
+      <form id="form-login" class="form-grid hidden">
+        <h2>Entrar no Sistema</h2>
+        <label>
+          Usuário ou e-mail *
+          <input id="login-usuario" type="text" required autocomplete="username" placeholder="Seu usuário" />
+        </label>
+        <label>
+          Senha *
+          <input id="login-senha" type="password" required autocomplete="current-password" placeholder="Sua senha" />
+        </label>
+        <button class="btn btn-primary" type="submit">Entrar</button>
+      </form>
+    </div>
+  </section>
+
+  <main id="app-main" class="container hidden">
     <div id="global-alert" class="alert hidden" role="status"></div>
 
     <!-- 1. DASHBOARD -->
@@ -358,7 +413,63 @@
         </div>
       </div>
     </section>
+    <!-- 6. USUÁRIOS -->
+    <section id="view-usuarios" class="view">
+      <div class="section-header">
+        <h2>Usuários</h2>
+        <button id="btn-novo-usuario" class="btn btn-primary" type="button">+ Novo Usuário</button>
+      </div>
+
+      <div class="card">
+        <div class="table-responsive">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Nome</th>
+                <th>Usuário / E-mail</th>
+                <th>Situação</th>
+                <th>Ações</th>
+              </tr>
+            </thead>
+            <tbody id="tbody-usuarios"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
   </main>
+
+  <!-- MODAL DE USUÁRIO (CRIAR / EDITAR) -->
+  <div id="modal-usuario" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3 id="modal-usuario-titulo">Novo Usuário</h3>
+        <button class="modal-close" id="btn-fechar-modal-usuario" type="button" aria-label="Fechar">✕</button>
+      </div>
+      <form id="form-usuario" class="form-grid">
+        <input type="hidden" id="usr-id" />
+        <label>
+          Nome *
+          <input id="usr-nome" type="text" required placeholder="Nome completo" />
+        </label>
+        <label>
+          Usuário ou e-mail *
+          <input id="usr-login" type="text" required minlength="3" placeholder="Ex: maria" />
+        </label>
+        <label>
+          <span id="usr-senha-label">Senha *</span>
+          <input id="usr-senha" type="password" minlength="4" placeholder="Mínimo 4 caracteres" />
+        </label>
+        <label id="usr-ativo-wrap" class="checkbox-label hidden">
+          <input id="usr-ativo" type="checkbox" checked />
+          Usuário ativo
+        </label>
+        <div class="modal-actions">
+          <button class="btn btn-secondary" id="btn-cancelar-modal-usuario" type="button">Cancelar</button>
+          <button class="btn btn-primary" type="submit">Salvar</button>
+        </div>
+      </form>
+    </div>
+  </div>
 
   <!-- MODAL DE PRODUTO (CRIAR / EDITAR) -->
   <div id="modal-produto" class="modal hidden" role="dialog" aria-modal="true">

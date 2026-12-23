@@ -260,8 +260,68 @@ test('3. Histórico, correção manual, duplicidade, rollback e persistência p�
   let srv = await startTestServer(db);
 
   try {
+    // Sem autenticação deve retornar 401
+    const resSemAuth = await fetch(`${srv.baseUrl}/api/dashboard`);
+    assert.equal(resSemAuth.status, 401);
+
+    // Status inicial deve indicar necessidade de cadastro inicial
+    const resStatusInit = await fetch(`${srv.baseUrl}/api/auth/status`);
+    const statusInit = await resStatusInit.json();
+    assert.equal(statusInit.precisaCadastroInicial, true);
+
+    // Cadastra usuário inicial e obtém cookie de sessão
+    const resSetup = await fetch(`${srv.baseUrl}/api/auth/cadastro-inicial`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ nome: 'Admin Inicial', login: 'admin', senha: '1234' }),
+    });
+    assert.equal(resSetup.status, 201);
+    const setCookie = resSetup.headers.get('set-cookie') || '';
+    const sessionCookie = setCookie.split(';')[0];
+    assert.ok(sessionCookie.startsWith('cpm_session='));
+
+    // Segundo cadastro inicial deve ser bloqueado com 403
+    const resSetup2 = await fetch(`${srv.baseUrl}/api/auth/cadastro-inicial`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ nome: 'Outro', login: 'outro', senha: '1234' }),
+    });
+    assert.equal(resSetup2.status, 403);
+
+    const authFetch = (url, opts = {}) => fetch(url, {
+      ...opts,
+      headers: {
+        ...(opts.headers || {}),
+        Cookie: sessionCookie,
+      },
+    });
+
+    // Adiciona segundo usuário e edita
+    const resNovoUsr = await authFetch(`${srv.baseUrl}/api/usuarios`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ nome: 'Segundo Usuario', login: 'usuario2', senha: '5678' }),
+    });
+    assert.equal(resNovoUsr.status, 201);
+    const { usuario: usr2 } = await resNovoUsr.json();
+
+    const resEditUsr = await authFetch(`${srv.baseUrl}/api/usuarios/${usr2.id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ nome: 'Segundo Usuario Editado', senha: '9999' }),
+    });
+    assert.equal(resEditUsr.status, 200);
+
+    // Login com segundo usuário e nova senha
+    const resLogin2 = await fetch(`${srv.baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ login: 'usuario2', senha: '9999' }),
+    });
+    assert.equal(resLogin2.status, 200);
+
     // Cadastra produto ARROZ BRANCO TIPO 1 5KG
-    const respProd = await fetch(`${srv.baseUrl}/api/produtos`, {
+    const respProd = await authFetch(`${srv.baseUrl}/api/produtos`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -274,7 +334,7 @@ test('3. Histórico, correção manual, duplicidade, rollback e persistência p�
     const { produto: arroz } = await respProd.json();
 
     // Cadastra outro produto para testar correção manual
-    const respProd2 = await fetch(`${srv.baseUrl}/api/produtos`, {
+    const respProd2 = await authFetch(`${srv.baseUrl}/api/produtos`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -296,7 +356,7 @@ test('3. Histórico, correção manual, duplicidade, rollback e persistência p�
 
     for (let i = 0; i < compras.length; i++) {
       const c = compras[i];
-      const resConf = await fetch(`${srv.baseUrl}/api/importacao/confirmar`, {
+      const resConf = await authFetch(`${srv.baseUrl}/api/importacao/confirmar`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -343,7 +403,7 @@ test('3. Histórico, correção manual, duplicidade, rollback e persistência p�
     }
 
     // Duplicidade deve retornar 409 e não duplicar
-    const resDup = await fetch(`${srv.baseUrl}/api/importacao/confirmar`, {
+    const resDup = await authFetch(`${srv.baseUrl}/api/importacao/confirmar`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -372,7 +432,7 @@ test('3. Histórico, correção manual, duplicidade, rollback e persistência p�
     assert.equal(resDup.status, 409);
 
     // Consulta histórico do arroz: 3 últimos preços em ordem decrescente e 4 no completo
-    const resHist = await fetch(`${srv.baseUrl}/api/historico/produtos/${arroz.id}`);
+    const resHist = await authFetch(`${srv.baseUrl}/api/historico/produtos/${arroz.id}`);
     const histData = await resHist.json();
     assert.equal(histData.ultimosTresPrecos.length, 3);
     assert.deepEqual(
@@ -429,7 +489,7 @@ test('3. Histórico, correção manual, duplicidade, rollback e persistência p�
 
     // Testa correção manual de associação de um item já importado
     const itemId = histData.historicoCompleto[0].item_nota_id;
-    const resCorrigir = await fetch(`${srv.baseUrl}/api/produtos/itens/${itemId}/associacao`, {
+    const resCorrigir = await authFetch(`${srv.baseUrl}/api/produtos/itens/${itemId}/associacao`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ produtoId: amstel.id }),
@@ -437,7 +497,7 @@ test('3. Histórico, correção manual, duplicidade, rollback e persistência p�
     assert.equal(resCorrigir.status, 200);
 
     // Impede exclusão de produto com histórico
-    const resDel = await fetch(`${srv.baseUrl}/api/produtos/${arroz.id}`, { method: 'DELETE' });
+    const resDel = await authFetch(`${srv.baseUrl}/api/produtos/${arroz.id}`, { method: 'DELETE' });
     assert.equal(resDel.status, 409);
 
     // Simula reinício do sistema: fecha servidor e banco, reabre arquivo SQLite e verifica integridade e persistência
@@ -455,18 +515,18 @@ test('3. Histórico, correção manual, duplicidade, rollback e persistência p�
     await srv.close();
     srv = await startTestServer(db);
 
-    const resListaNotas = await fetch(`${srv.baseUrl}/api/notas`);
+    const resListaNotas = await authFetch(`${srv.baseUrl}/api/notas`);
     assert.equal(resListaNotas.status, 200);
     const { notas: listaNotas } = await resListaNotas.json();
     assert.equal(listaNotas.length, 4);
 
     const primeiraNotaId = listaNotas[0].id;
-    const resDetalheNota = await fetch(`${srv.baseUrl}/api/notas/${primeiraNotaId}`);
+    const resDetalheNota = await authFetch(`${srv.baseUrl}/api/notas/${primeiraNotaId}`);
     assert.equal(resDetalheNota.status, 200);
     const detalheNota = await resDetalheNota.json();
     assert.equal(detalheNota.itens.length, 2);
 
-    const resEditNota = await fetch(`${srv.baseUrl}/api/notas/${primeiraNotaId}`, {
+    const resEditNota = await authFetch(`${srv.baseUrl}/api/notas/${primeiraNotaId}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -476,7 +536,7 @@ test('3. Histórico, correção manual, duplicidade, rollback e persistência p�
     });
     assert.equal(resEditNota.status, 200);
 
-    const resDelNota = await fetch(`${srv.baseUrl}/api/notas/${primeiraNotaId}`, {
+    const resDelNota = await authFetch(`${srv.baseUrl}/api/notas/${primeiraNotaId}`, {
       method: 'DELETE',
     });
     assert.equal(resDelNota.status, 200);
@@ -484,12 +544,12 @@ test('3. Histórico, correção manual, duplicidade, rollback e persistência p�
     const notasAposExclusao = await db.get('SELECT COUNT(*) AS total FROM notas_fiscais');
     assert.equal(notasAposExclusao.total, 3);
     // Testa filtros do Dashboard (data, nota, mercado e produto)
-    const resDashAll = await fetch(`${srv.baseUrl}/api/dashboard`);
+    const resDashAll = await authFetch(`${srv.baseUrl}/api/dashboard`);
     assert.equal(resDashAll.status, 200);
     const dashAll = await resDashAll.json();
     assert.equal(dashAll.ultimasCompras.length, 3);
 
-    const resDashFiltro = await fetch(
+    const resDashFiltro = await authFetch(
       `${srv.baseUrl}/api/dashboard?dataInicio=2026-12-10&dataFim=2026-12-15&nota=3&mercado=Supermercado%20B&produto=ARROZ`
     );
     assert.equal(resDashFiltro.status, 200);

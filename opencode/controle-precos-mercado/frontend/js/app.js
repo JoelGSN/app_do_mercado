@@ -1,6 +1,8 @@
 const state = {
+  usuarioLogado: null,
   produtos: [],
   supermercados: [],
+  usuarios: [],
   importacaoAtual: null,
   callbackNovoProdutoModal: null,
 };
@@ -40,6 +42,9 @@ async function apiFetch(url, options = {}) {
   const res = await fetch(url, { cache: 'no-store', ...options });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
+    if (res.status === 401 && !url.startsWith('/api/auth/')) {
+      mostrarTelaAuth({ precisaCadastroInicial: false });
+    }
     const err = new Error(data.erro || 'Erro na requisição.');
     err.detalhes = data.detalhes || null;
     err.status = res.status;
@@ -47,6 +52,108 @@ async function apiFetch(url, options = {}) {
   }
   return data;
 }
+
+// ==================== AUTENTICAÇÃO E USUÁRIOS ====================
+function showAuthAlert(msg, type = 'error') {
+  const el = document.getElementById('auth-alert');
+  el.textContent = msg;
+  el.className = `alert alert-${type}`;
+  el.classList.remove('hidden');
+}
+
+function clearAuthAlert() {
+  document.getElementById('auth-alert').classList.add('hidden');
+}
+
+function mostrarTelaAuth({ precisaCadastroInicial }) {
+  state.usuarioLogado = null;
+  document.getElementById('app-topbar').classList.add('hidden');
+  document.getElementById('app-main').classList.add('hidden');
+  document.getElementById('auth-container').classList.remove('hidden');
+
+  document.getElementById('form-cadastro-inicial').classList.toggle('hidden', !precisaCadastroInicial);
+  document.getElementById('form-login').classList.toggle('hidden', precisaCadastroInicial);
+  clearAuthAlert();
+}
+
+function mostrarSistemaAutenticado(usuario) {
+  state.usuarioLogado = usuario;
+  document.getElementById('usuario-logado-label').textContent = `Olá, ${usuario.nome}`;
+  document.getElementById('auth-container').classList.add('hidden');
+  document.getElementById('app-topbar').classList.remove('hidden');
+  document.getElementById('app-main').classList.remove('hidden');
+  switchView('dashboard');
+}
+
+async function verificarSessaoInicial() {
+  try {
+    const status = await apiFetch('/api/auth/status');
+    if (status.precisaCadastroInicial) {
+      mostrarTelaAuth({ precisaCadastroInicial: true });
+    } else if (status.autenticado && status.usuario) {
+      mostrarSistemaAutenticado(status.usuario);
+    } else {
+      mostrarTelaAuth({ precisaCadastroInicial: false });
+    }
+  } catch (err) {
+    mostrarTelaAuth({ precisaCadastroInicial: false });
+    showAuthAlert(err.message || 'Erro ao verificar sessão.');
+  }
+}
+
+document.getElementById('form-cadastro-inicial').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  clearAuthAlert();
+  const nome = document.getElementById('setup-nome').value.trim();
+  const login = document.getElementById('setup-login').value.trim();
+  const senha = document.getElementById('setup-senha').value;
+  const conf = document.getElementById('setup-senha-conf').value;
+
+  if (senha !== conf) {
+    showAuthAlert('As senhas não conferem.');
+    return;
+  }
+
+  try {
+    const data = await apiFetch('/api/auth/cadastro-inicial', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ nome, login, senha }),
+    });
+    e.target.reset();
+    mostrarSistemaAutenticado(data.usuario);
+  } catch (err) {
+    showAuthAlert(err.message);
+  }
+});
+
+document.getElementById('form-login').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  clearAuthAlert();
+  const login = document.getElementById('login-usuario').value.trim();
+  const senha = document.getElementById('login-senha').value;
+
+  try {
+    const data = await apiFetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ login, senha }),
+    });
+    e.target.reset();
+    mostrarSistemaAutenticado(data.usuario);
+  } catch (err) {
+    showAuthAlert(err.message);
+  }
+});
+
+document.getElementById('btn-logout').addEventListener('click', async () => {
+  try {
+    await apiFetch('/api/auth/logout', { method: 'POST' });
+  } catch {
+    // ignora
+  }
+  mostrarTelaAuth({ precisaCadastroInicial: false });
+});
 
 // ==================== NAVEGAÇÃO ====================
 function switchView(viewName) {
@@ -62,6 +169,7 @@ function switchView(viewName) {
   if (viewName === 'historico') loadHistoricoLista();
   if (viewName === 'produtos') loadProdutos();
   if (viewName === 'supermercados') loadSupermercados();
+  if (viewName === 'usuarios') loadUsuarios();
 }
 
 document.querySelectorAll('.nav-btn').forEach((btn) => {
@@ -869,5 +977,104 @@ document.getElementById('form-supermercado').addEventListener('submit', async (e
   }
 });
 
+// ==================== USUÁRIOS ====================
+async function loadUsuarios() {
+  try {
+    const data = await apiFetch('/api/usuarios');
+    state.usuarios = data.usuarios;
+    const tbody = document.getElementById('tbody-usuarios');
+
+    if (!data.usuarios.length) {
+      tbody.innerHTML = '<tr><td colspan="4" class="empty">Nenhum usuário encontrado.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = data.usuarios.map((u) => `
+      <tr>
+        <td><strong>${escapeHtml(u.nome)}</strong></td>
+        <td>${escapeHtml(u.login)}</td>
+        <td>
+          <span class="badge ${u.ativo ? 'badge-success' : 'badge-neutral'}">
+            ${u.ativo ? 'Ativo' : 'Inativo'}
+          </span>
+        </td>
+        <td>
+          <button class="btn btn-secondary btn-sm btn-editar-usr" data-id="${u.id}" type="button">Editar</button>
+        </td>
+      </tr>
+    `).join('');
+
+    tbody.querySelectorAll('.btn-editar-usr').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const usr = state.usuarios.find((x) => x.id === Number(btn.dataset.id));
+        if (usr) abrirModalUsuario(usr);
+      });
+    });
+  } catch (err) {
+    showAlert(err.message, 'error');
+  }
+}
+
+document.getElementById('btn-novo-usuario').addEventListener('click', () => abrirModalUsuario());
+
+function abrirModalUsuario(usr = null) {
+  document.getElementById('modal-usuario-titulo').textContent = usr ? 'Editar Usuário' : 'Novo Usuário';
+  document.getElementById('usr-id').value = usr ? usr.id : '';
+  document.getElementById('usr-nome').value = usr ? usr.nome : '';
+  document.getElementById('usr-login').value = usr ? usr.login : '';
+  document.getElementById('usr-senha').value = '';
+  document.getElementById('usr-senha').required = !usr;
+  document.getElementById('usr-senha-label').textContent = usr
+    ? 'Nova senha (deixe em branco para manter a atual)'
+    : 'Senha *';
+
+  const ativoWrap = document.getElementById('usr-ativo-wrap');
+  ativoWrap.classList.toggle('hidden', !usr);
+  document.getElementById('usr-ativo').checked = usr ? Boolean(usr.ativo) : true;
+
+  document.getElementById('modal-usuario').classList.remove('hidden');
+}
+
+function fecharModalUsuario() {
+  document.getElementById('modal-usuario').classList.add('hidden');
+}
+
+document.getElementById('btn-fechar-modal-usuario').addEventListener('click', fecharModalUsuario);
+document.getElementById('btn-cancelar-modal-usuario').addEventListener('click', fecharModalUsuario);
+
+document.getElementById('form-usuario').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const id = document.getElementById('usr-id').value;
+  const payload = {
+    nome: document.getElementById('usr-nome').value.trim(),
+    login: document.getElementById('usr-login').value.trim(),
+    senha: document.getElementById('usr-senha').value,
+    ativo: document.getElementById('usr-ativo').checked,
+  };
+
+  try {
+    if (id) {
+      if (!payload.senha) delete payload.senha;
+      await apiFetch(`/api/usuarios/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      showAlert('Usuário atualizado com sucesso!', 'success');
+    } else {
+      await apiFetch('/api/usuarios', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      showAlert('Usuário adicionado com sucesso!', 'success');
+    }
+    fecharModalUsuario();
+    loadUsuarios();
+  } catch (err) {
+    showAlert(err.message, 'error');
+  }
+});
+
 // Inicialização
-loadDashboard();
+verificarSessaoInicial();

@@ -79,4 +79,23 @@ export const MIGRATIONS = [
   `CREATE INDEX IF NOT EXISTS idx_historico_supermercado ON historico_precos(supermercado_id)`,
   `CREATE INDEX IF NOT EXISTS idx_desc_alt_norm ON produtos_descricoes_alternativas(descricao_normalizada)`,
   `CREATE INDEX IF NOT EXISTS idx_produtos_ativo ON produtos(ativo)`,
+
+  `CREATE TABLE IF NOT EXISTS usuarios (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    nome TEXT NOT NULL,
+    login TEXT NOT NULL UNIQUE,
+    senha_hash TEXT NOT NULL,
+    ativo INTEGER NOT NULL DEFAULT 1,
+    criado_em TEXT NOT NULL DEFAULT (datetime('now')),
+    atualizado_em TEXT NOT NULL DEFAULT (datetime('now'))
+  )`,
+
+  `CREATE TABLE IF NOT EXISTS sessoes (
+    token TEXT PRIMARY KEY,
+    usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+    expira_em TEXT NOT NULL,
+    criado_em TEXT NOT NULL DEFAULT (datetime('now'))
+  )`,
+
+  `CREATE INDEX IF NOT EXISTS idx_sessoes_usuario ON sessoes(usuario_id)`,
 ];

@@ -10,6 +10,9 @@ import { createProdutosRouter } from '../routes/produtosRoutes.js';
 import { createHistoricoRouter } from '../routes/historicoRoutes.js';
 import { createSupermercadosRouter } from '../routes/supermercadosRoutes.js';
 import { createNotasRouter } from '../routes/notasRoutes.js';
+import { createAuthRouter } from '../routes/authRoutes.js';
+import { createUsuariosRouter } from '../routes/usuariosRoutes.js';
+import { getAuthenticatedUser } from '../services/authService.js';
 
 export function createApp(dbProvider = getDb) {
   const app = express();
@@ -42,12 +45,29 @@ export function createApp(dbProvider = getDb) {
     }
   });
 
-  app.use('/api/dashboard', createDashboardRouter(dbProvider));
-  app.use('/api/importacao', createImportRouter(dbProvider));
-  app.use('/api/produtos', createProdutosRouter(dbProvider));
-  app.use('/api/historico', createHistoricoRouter(dbProvider));
-  app.use('/api/supermercados', createSupermercadosRouter(dbProvider));
-  app.use('/api/notas', createNotasRouter(dbProvider));
+  app.use('/api/auth', createAuthRouter(dbProvider));
+
+  const requireAuth = async (req, res, next) => {
+    try {
+      const db = await dbProvider();
+      const usuario = await getAuthenticatedUser(db, req);
+      if (!usuario) {
+        return res.status(401).json({ erro: 'Sessão expirada ou não autenticada. Faça login para continuar.' });
+      }
+      req.usuario = usuario;
+      return next();
+    } catch (err) {
+      return next(err);
+    }
+  };
+
+  app.use('/api/dashboard', requireAuth, createDashboardRouter(dbProvider));
+  app.use('/api/importacao', requireAuth, createImportRouter(dbProvider));
+  app.use('/api/produtos', requireAuth, createProdutosRouter(dbProvider));
+  app.use('/api/historico', requireAuth, createHistoricoRouter(dbProvider));
+  app.use('/api/supermercados', requireAuth, createSupermercadosRouter(dbProvider));
+  app.use('/api/notas', requireAuth, createNotasRouter(dbProvider));
+  app.use('/api/usuarios', requireAuth, createUsuariosRouter(dbProvider));
 
   // Arquivos estáticos do frontend (compatível com ambiente local e serverless Vercel)
   app.use(express.static(config.frontendDir));
