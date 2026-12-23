@@ -87,6 +87,9 @@ export async function getApp() {
   return appInstance;
 }
 
+const defaultApp = createApp(getDb);
+export default defaultApp;
+
 const isDirectExecution =
   process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
 
