@@ -518,7 +518,7 @@ async function abrirEdicaoNota(notaId) {
   try {
     const [notaResp, prodResp] = await Promise.all([
       apiFetch(`/api/notas/${notaId}`),
-      apiFetch('/api/produtos'),
+      apiFetch('/api/produtos?incluirInativos=1'),
     ]);
     state.produtos = prodResp.produtos;
     notaEmEdicaoId = notaId;
@@ -574,6 +574,7 @@ document.getElementById('btn-fechar-edicao-nota').addEventListener('click', () =
 
 document.getElementById('btn-salvar-edicao-nota').addEventListener('click', async () => {
   if (!notaEmEdicaoId) return;
+  const btn = document.getElementById('btn-salvar-edicao-nota');
   const nomeMercadoPadronizado = document.getElementById('edit-nota-mercado').value.trim();
   const itens = Array.from(document.querySelectorAll('#tbody-nota-edicao-itens tr[data-edit-item-id]')).map((tr) => ({
     itemId: Number(tr.dataset.editItemId),
@@ -583,6 +584,8 @@ document.getElementById('btn-salvar-edicao-nota').addEventListener('click', asyn
     valorTotal: tr.querySelector('.edit-item-total').value.trim(),
   }));
 
+  btn.disabled = true;
+  btn.textContent = 'Salvando...';
   try {
     const res = await apiFetch(`/api/notas/${notaEmEdicaoId}`, {
       method: 'PUT',
@@ -594,6 +597,9 @@ document.getElementById('btn-salvar-edicao-nota').addEventListener('click', asyn
     loadNotasImportadas();
   } catch (err) {
     showAlert(err.message, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Salvar Alterações';
   }
 });
 

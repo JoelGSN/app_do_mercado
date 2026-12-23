@@ -114,18 +114,24 @@ export function createNotasRouter(getDb) {
           );
         }
 
+        const itensAtuais = await tx.all(
+          'SELECT * FROM itens_nota_fiscal WHERE nota_fiscal_id = ?',
+          [id]
+        );
+        const mapItens = new Map(itensAtuais.map((item) => [Number(item.id), item]));
+
+        const produtosTodos = await tx.all('SELECT id, nome_padronizado FROM produtos');
+        const mapProdutos = new Map(produtosTodos.map((p) => [Number(p.id), p]));
+
         for (const it of itensAtualizados) {
           const itemId = Number(it.itemId);
           const produtoId = Number(it.produtoId);
-          if (!Number.isInteger(itemId) || !Number.isInteger(produtoId)) continue;
+          if (!Number.isInteger(itemId) || !Number.isInteger(produtoId) || produtoId <= 0) continue;
 
-          const itemAtual = await tx.get(
-            'SELECT * FROM itens_nota_fiscal WHERE id = ? AND nota_fiscal_id = ?',
-            [itemId, id]
-          );
+          const itemAtual = mapItens.get(itemId);
           if (!itemAtual) continue;
 
-          const prod = await tx.get('SELECT * FROM produtos WHERE id = ?', [produtoId]);
+          const prod = mapProdutos.get(produtoId);
           if (!prod) {
             return { erro: `Produto ID ${produtoId} não encontrado.`, status: 400 };
           }
@@ -159,6 +165,15 @@ export function createNotasRouter(getDb) {
             valorTotalCentavos = totalParsed;
           }
 
+          const mudou =
+            Number(itemAtual.produto_id) !== produtoId ||
+            Number(itemAtual.quantidade_milli) !== quantidadeMilli ||
+            String(itemAtual.quantidade_texto) !== quantidadeTexto ||
+            Number(itemAtual.valor_unitario_centavos) !== valorUnitarioCentavos ||
+            Number(itemAtual.valor_total_centavos) !== valorTotalCentavos;
+
+          if (!mudou) continue;
+
           await tx.run(
             `UPDATE itens_nota_fiscal
              SET produto_id = ?, quantidade_milli = ?, quantidade_texto = ?,
@@ -175,7 +190,7 @@ export function createNotasRouter(getDb) {
             [produtoId, prod.nome_padronizado, quantidadeMilli, quantidadeTexto, valorUnitarioCentavos, valorTotalCentavos, itemId]
           );
 
-          if (itemAtual.produto_id !== produtoId) {
+          if (Number(itemAtual.produto_id) !== produtoId) {
             const descNorm = normalizeProductText(itemAtual.descricao_original);
             if (descNorm) {
               await tx.run(
