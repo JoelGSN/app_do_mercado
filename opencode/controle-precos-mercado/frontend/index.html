@@ -1,11 +1,13 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Controle de Preços de Mercado</title>
   <link rel="stylesheet" href="/css/styles.css" />
 </head>
+
 <body>
   <header id="app-topbar" class="topbar hidden">
     <div class="topbar-inner">
@@ -52,11 +54,11 @@
         <p class="help-text">Nenhum usuário cadastrado ainda. Crie o primeiro acesso do sistema.</p>
         <label>
           Nome completo *
-          <input id="setup-nome" type="text" required placeholder="Ex: Carlos Silva" />
+          <input id="setup-nome" type="text" required placeholder="Ex: Nome User" />
         </label>
         <label>
           Usuário ou e-mail *
-          <input id="setup-login" type="text" required minlength="3" placeholder="Ex: carlos.silva" />
+          <input id="setup-login" type="text" required minlength="3" placeholder="Ex: Nome.User" />
         </label>
         <label>
           Senha *
@@ -74,7 +76,7 @@
         <h2>Entrar no Sistema</h2>
         <label>
           Usuário ou e-mail *
-          <input id="login-usuario" type="text" required autocomplete="username" placeholder="Seu usuário" />
+          <input id="login-usuario" type="text" required autocomplete="username" placeholder="Ex: Nome.User" />
         </label>
         <label>
           Senha *
@@ -158,7 +160,9 @@
               </tr>
             </thead>
             <tbody id="dashboard-ultimas-compras">
-              <tr><td colspan="7" class="empty">Carregando...</td></tr>
+              <tr>
+                <td colspan="7" class="empty">Carregando...</td>
+              </tr>
             </tbody>
           </table>
         </div>
@@ -173,7 +177,8 @@
 
       <div class="card">
         <p class="help-text">
-          Envie o arquivo PDF da Consulta Resumida de NFC-e (SEFAZ/MG) para leitura automática dos produtos e conferência antes de salvar.
+          Envie o arquivo PDF da Consulta Resumida de NFC-e (SEFAZ/MG) para leitura automática dos produtos e
+          conferência antes de salvar.
         </p>
         <form id="form-upload-pdf" class="upload-box">
           <label class="file-label" for="input-pdf">
@@ -293,11 +298,8 @@
 
       <div class="card">
         <form id="form-busca-historico" class="search-bar">
-          <input
-            id="input-busca-historico"
-            type="search"
-            placeholder="Pesquisar produto pelo nome ou descrição da nota (ex: arroz, acem, cerveja)..."
-          />
+          <input id="input-busca-historico" type="search"
+            placeholder="Pesquisar produto pelo nome ou descrição da nota (ex: arroz, acem, cerveja)..." />
           <button class="btn btn-primary" type="submit">Pesquisar</button>
         </form>
         <div id="historico-resultados" class="historico-lista"></div>
@@ -449,11 +451,11 @@
         <input type="hidden" id="usr-id" />
         <label>
           Nome *
-          <input id="usr-nome" type="text" required placeholder="Nome completo" />
+          <input id="usr-nome" type="text" required placeholder="Ex: Nome User" />
         </label>
         <label>
           Usuário ou e-mail *
-          <input id="usr-login" type="text" required minlength="3" placeholder="Ex: maria" />
+          <input id="usr-login" type="text" required minlength="3" placeholder="Ex: Nome.User" />
         </label>
         <label>
           <span id="usr-senha-label">Senha *</span>
@@ -550,4 +552,5 @@
 
   <script src="/js/app.js" type="module"></script>
 </body>
+
 </html>
