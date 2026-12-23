@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { normalizeProductText } from '../services/productMatcher.js';
+import { parseMoneyToCents, parseQuantityToMilli } from '../utils/formatters.js';
 
 export function createNotasRouter(getDb) {
   const router = Router();
@@ -129,12 +130,52 @@ export function createNotasRouter(getDb) {
             return { erro: `Produto ID ${produtoId} não encontrado.`, status: 400 };
           }
 
+          let quantidadeMilli = itemAtual.quantidade_milli;
+          let quantidadeTexto = itemAtual.quantidade_texto;
+          if (it.quantidade !== undefined) {
+            const qtdParsed = parseQuantityToMilli(it.quantidade);
+            if (!qtdParsed) {
+              return { erro: `Quantidade inválida no item ${itemAtual.numero_item}.`, status: 400 };
+            }
+            quantidadeMilli = qtdParsed.milli;
+            quantidadeTexto = qtdParsed.texto;
+          }
+
+          let valorUnitarioCentavos = itemAtual.valor_unitario_centavos;
+          if (it.valorUnitario !== undefined) {
+            const unitParsed = parseMoneyToCents(it.valorUnitario);
+            if (unitParsed === null || unitParsed < 0) {
+              return { erro: `Preço unitário inválido no item ${itemAtual.numero_item}.`, status: 400 };
+            }
+            valorUnitarioCentavos = unitParsed;
+          }
+
+          let valorTotalCentavos = itemAtual.valor_total_centavos;
+          if (it.valorTotal !== undefined) {
+            const totalParsed = parseMoneyToCents(it.valorTotal);
+            if (totalParsed === null || totalParsed < 0) {
+              return { erro: `Preço total inválido no item ${itemAtual.numero_item}.`, status: 400 };
+            }
+            valorTotalCentavos = totalParsed;
+          }
+
+          await tx.run(
+            `UPDATE itens_nota_fiscal
+             SET produto_id = ?, quantidade_milli = ?, quantidade_texto = ?,
+                 valor_unitario_centavos = ?, valor_total_centavos = ?
+             WHERE id = ?`,
+            [produtoId, quantidadeMilli, quantidadeTexto, valorUnitarioCentavos, valorTotalCentavos, itemId]
+          );
+
+          await tx.run(
+            `UPDATE historico_precos
+             SET produto_id = ?, produto_nome_momento = ?, quantidade_milli = ?,
+                 quantidade_texto = ?, preco_unitario_centavos = ?, preco_total_centavos = ?
+             WHERE item_nota_id = ?`,
+            [produtoId, prod.nome_padronizado, quantidadeMilli, quantidadeTexto, valorUnitarioCentavos, valorTotalCentavos, itemId]
+          );
+
           if (itemAtual.produto_id !== produtoId) {
-            await tx.run('UPDATE itens_nota_fiscal SET produto_id = ? WHERE id = ?', [produtoId, itemId]);
-            await tx.run(
-              'UPDATE historico_precos SET produto_id = ?, produto_nome_momento = ? WHERE item_nota_id = ?',
-              [produtoId, prod.nome_padronizado, itemId]
-            );
             const descNorm = normalizeProductText(itemAtual.descricao_original);
             if (descNorm) {
               await tx.run(

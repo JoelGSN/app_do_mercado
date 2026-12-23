@@ -537,7 +537,7 @@ async function abrirEdicaoNota(notaId) {
       }).join('');
 
       return `
-        <tr>
+        <tr data-edit-item-id="${it.id}">
           <td>${it.numero_item}</td>
           <td>${escapeHtml(it.descricao_original)}</td>
           <td>
@@ -545,9 +545,16 @@ async function abrirEdicaoNota(notaId) {
               ${options}
             </select>
           </td>
-          <td>${escapeHtml(it.quantidade_texto)} ${escapeHtml(it.unidade_comercial)}</td>
-          <td>${escapeHtml(formatBRL(it.valor_unitario_centavos))}</td>
-          <td>${escapeHtml(formatBRL(it.valor_total_centavos))}</td>
+          <td class="nowrap">
+            <input type="text" class="input-inline-num edit-item-qtd" value="${escapeHtml(it.quantidade_texto)}" aria-label="Quantidade" />
+            <span>${escapeHtml(it.unidade_comercial)}</span>
+          </td>
+          <td class="nowrap">
+            R$ <input type="text" class="input-inline-num edit-item-unit" value="${escapeHtml((Number(it.valor_unitario_centavos || 0) / 100).toFixed(2).replace('.', ','))}" aria-label="Preço unitário" />
+          </td>
+          <td class="nowrap">
+            R$ <input type="text" class="input-inline-num edit-item-total" value="${escapeHtml((Number(it.valor_total_centavos || 0) / 100).toFixed(2).replace('.', ','))}" aria-label="Preço total" />
+          </td>
         </tr>
       `;
     }).join('');
@@ -568,9 +575,12 @@ document.getElementById('btn-fechar-edicao-nota').addEventListener('click', () =
 document.getElementById('btn-salvar-edicao-nota').addEventListener('click', async () => {
   if (!notaEmEdicaoId) return;
   const nomeMercadoPadronizado = document.getElementById('edit-nota-mercado').value.trim();
-  const itens = Array.from(document.querySelectorAll('.select-edit-item-nota')).map((sel) => ({
-    itemId: Number(sel.dataset.itemId),
-    produtoId: Number(sel.value),
+  const itens = Array.from(document.querySelectorAll('#tbody-nota-edicao-itens tr[data-edit-item-id]')).map((tr) => ({
+    itemId: Number(tr.dataset.editItemId),
+    produtoId: Number(tr.querySelector('.select-edit-item-nota').value),
+    quantidade: tr.querySelector('.edit-item-qtd').value.trim(),
+    valorUnitario: tr.querySelector('.edit-item-unit').value.trim(),
+    valorTotal: tr.querySelector('.edit-item-total').value.trim(),
   }));
 
   try {

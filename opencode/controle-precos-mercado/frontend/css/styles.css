@@ -322,6 +322,14 @@ body {
   white-space: nowrap;
 }
 
+.input-inline-num {
+  width: 92px;
+  padding: 0.35rem 0.45rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 0.86rem;
+}
+
 .table tr.row-nao-identificado td {
   background-color: #fef2f2;
 }

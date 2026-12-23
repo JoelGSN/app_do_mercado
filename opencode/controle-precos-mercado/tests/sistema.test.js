@@ -531,10 +531,22 @@ test('3. Histórico, correção manual, duplicidade, rollback e persistência p�
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         nomeMercadoPadronizado: 'Mercado BH Oficial',
-        itens: [{ itemId: detalheNota.itens[0].id, produtoId: amstel.id }],
+        itens: [{
+          itemId: detalheNota.itens[0].id,
+          produtoId: amstel.id,
+          quantidade: '6,000',
+          valorUnitario: '2,42',
+          valorTotal: '14,52',
+        }],
       }),
     });
     assert.equal(resEditNota.status, 200);
+
+    const resDetalheAposEdit = await authFetch(`${srv.baseUrl}/api/notas/${primeiraNotaId}`);
+    const detalheAposEdit = await resDetalheAposEdit.json();
+    assert.equal(detalheAposEdit.itens[0].quantidade_milli, 6000);
+    assert.equal(detalheAposEdit.itens[0].valor_unitario_centavos, 242);
+    assert.equal(detalheAposEdit.itens[0].valor_total_centavos, 1452);
 
     const resDelNota = await authFetch(`${srv.baseUrl}/api/notas/${primeiraNotaId}`, {
       method: 'DELETE',
