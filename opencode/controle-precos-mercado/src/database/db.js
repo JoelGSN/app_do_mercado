@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { createClient } from '@libsql/client';
+import { createClient } from '@libsql/client/web';
 import { config } from '../config/env.js';
 import { MIGRATIONS } from './migrations.js';
 
