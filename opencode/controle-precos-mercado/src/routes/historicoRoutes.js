@@ -40,11 +40,13 @@ export function createHistoricoRouter(getDb) {
               MAX(hp.id) AS id,
               MAX(hp.data_compra) AS data_compra,
               hp.data_compra_br,
+              nf.numero AS nota_numero,
               hp.descricao_original_nota,
               COALESCE(s.nome_exibicao, s.razao_social, hp.supermercado_nome_momento) AS supermercado_nome,
               hp.preco_unitario_centavos,
               MAX(hp.unidade_comercial) AS unidade_comercial
             FROM historico_precos hp
+            JOIN notas_fiscais nf ON nf.id = hp.nota_fiscal_id
             JOIN supermercados s ON s.id = hp.supermercado_id
             WHERE hp.produto_id = ?
             GROUP BY hp.nota_fiscal_id, hp.supermercado_id, hp.data_compra_br, hp.preco_unitario_centavos, hp.descricao_original_nota
@@ -85,6 +87,7 @@ export function createHistoricoRouter(getDb) {
           hp.id,
           hp.item_nota_id,
           hp.nota_fiscal_id,
+          nf.numero AS nota_numero,
           hp.data_compra,
           hp.data_compra_br,
           hp.supermercado_id,
@@ -96,6 +99,7 @@ export function createHistoricoRouter(getDb) {
           hp.preco_unitario_centavos,
           hp.preco_total_centavos
         FROM historico_precos hp
+        JOIN notas_fiscais nf ON nf.id = hp.nota_fiscal_id
         JOIN supermercados s ON s.id = hp.supermercado_id
         WHERE hp.produto_id = ?
         ORDER BY hp.data_compra DESC, hp.id DESC`,
@@ -107,11 +111,13 @@ export function createHistoricoRouter(getDb) {
           MAX(hp.id) AS id,
           MAX(hp.data_compra) AS data_compra,
           hp.data_compra_br,
+          nf.numero AS nota_numero,
           hp.descricao_original_nota,
           COALESCE(s.nome_exibicao, s.razao_social, hp.supermercado_nome_momento) AS supermercado_nome,
           hp.preco_unitario_centavos,
           MAX(hp.unidade_comercial) AS unidade_comercial
         FROM historico_precos hp
+        JOIN notas_fiscais nf ON nf.id = hp.nota_fiscal_id
         JOIN supermercados s ON s.id = hp.supermercado_id
         WHERE hp.produto_id = ?
         GROUP BY hp.nota_fiscal_id, hp.supermercado_id, hp.data_compra_br, hp.preco_unitario_centavos, hp.descricao_original_nota

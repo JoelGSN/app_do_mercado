@@ -633,7 +633,7 @@ async function loadHistoricoLista() {
               <li>
                 <span>
                   ${escapeHtml(u.data_compra_br)} — ${escapeHtml(u.supermercado_nome)}
-                  <br><small class="help-text">NF: ${escapeHtml(u.descricao_original_nota || '')}</small>
+                  <br><small class="help-text">NF Nº ${escapeHtml(u.nota_numero || '-')}: ${escapeHtml(u.descricao_original_nota || '')}</small>
                 </span>
                 <strong>${escapeHtml(formatBRL(u.preco_unitario_centavos))}</strong>
               </li>
@@ -677,28 +677,30 @@ async function abrirDetalheHistorico(produtoId) {
     tbody3.innerHTML = data.ultimosTresPrecos.length
       ? data.ultimosTresPrecos.map((u) => `
           <tr>
-            <td>${escapeHtml(u.data_compra_br)}</td>
+            <td class="nowrap">${escapeHtml(u.data_compra_br)}</td>
+            <td class="nowrap">Nº ${escapeHtml(u.nota_numero || '-')}</td>
             <td>${escapeHtml(u.supermercado_nome)}</td>
             <td>${escapeHtml(u.descricao_original_nota || '')}</td>
-            <td><strong>${escapeHtml(formatBRL(u.preco_unitario_centavos))}</strong></td>
+            <td class="nowrap"><strong>${escapeHtml(formatBRL(u.preco_unitario_centavos))}</strong></td>
           </tr>
         `).join('')
-      : '<tr><td colspan="4" class="empty">Nenhuma compra registrada para este produto.</td></tr>';
+      : '<tr><td colspan="5" class="empty">Nenhuma compra registrada para este produto.</td></tr>';
 
     const tbodyFull = document.getElementById('tbody-historico-completo');
     tbodyFull.innerHTML = data.historicoCompleto.length
       ? data.historicoCompleto.map((h) => `
           <tr>
-            <td>${escapeHtml(h.data_compra_br)}</td>
+            <td class="nowrap">${escapeHtml(h.data_compra_br)}</td>
+            <td class="nowrap">Nº ${escapeHtml(h.nota_numero || '-')}</td>
             <td>${escapeHtml(h.supermercado_nome)}</td>
             <td>${escapeHtml(h.descricao_original_nota)}</td>
-            <td>${escapeHtml(h.quantidade_texto)}</td>
+            <td class="nowrap">${escapeHtml(h.quantidade_texto)}</td>
             <td>${escapeHtml(h.unidade_comercial)}</td>
-            <td>${escapeHtml(formatBRL(h.preco_unitario_centavos))}</td>
-            <td>${escapeHtml(formatBRL(h.preco_total_centavos))}</td>
+            <td class="nowrap">${escapeHtml(formatBRL(h.preco_unitario_centavos))}</td>
+            <td class="nowrap">${escapeHtml(formatBRL(h.preco_total_centavos))}</td>
           </tr>
         `).join('')
-      : '<tr><td colspan="7" class="empty">Sem registros.</td></tr>';
+      : '<tr><td colspan="8" class="empty">Sem registros.</td></tr>';
 
     renderGraficoEvolucao(data.serieGrafico);
     card.scrollIntoView({ behavior: 'smooth' });
