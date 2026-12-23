@@ -1,6 +1,5 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { createClient } from '@libsql/client';
 import { config } from '../config/env.js';
 import { MIGRATIONS } from './migrations.js';
@@ -65,6 +64,7 @@ export async function createDatabase(options = {}) {
       },
     };
   } else {
+    const { DatabaseSync } = await import('node:sqlite');
     if (dbPath !== ':memory:') {
       fs.mkdirSync(path.dirname(dbPath), { recursive: true });
     }

@@ -2,7 +2,7 @@
   "version": 2,
   "functions": {
     "api/index.js": {
-      "includeFiles": "frontend/**"
+      "includeFiles": "{frontend/**,node_modules/pdf-parse/lib/pdf.js/**}"
     }
   },
   "rewrites": [
