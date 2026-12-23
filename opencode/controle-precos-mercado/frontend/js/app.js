@@ -1,0 +1,873 @@
+const state = {
+  produtos: [],
+  supermercados: [],
+  importacaoAtual: null,
+  callbackNovoProdutoModal: null,
+};
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function formatBRL(centavos) {
+  return (Number(centavos || 0) / 100).toLocaleString('pt-BR', {
+    style: 'currency',
+    currency: 'BRL',
+  });
+}
+
+function formatCnpj(cnpj) {
+  const d = String(cnpj || '').replace(/\D/g, '');
+  if (d.length !== 14) return cnpj;
+  return d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5');
+}
+
+function showAlert(msg, type = 'success') {
+  const el = document.getElementById('global-alert');
+  el.textContent = msg;
+  el.className = `alert alert-${type}`;
+  el.classList.remove('hidden');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  setTimeout(() => el.classList.add('hidden'), 6000);
+}
+
+async function apiFetch(url, options = {}) {
+  const res = await fetch(url, { cache: 'no-store', ...options });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(data.erro || 'Erro na requisição.');
+    err.detalhes = data.detalhes || null;
+    err.status = res.status;
+    throw err;
+  }
+  return data;
+}
+
+// ==================== NAVEGAÇÃO ====================
+function switchView(viewName) {
+  document.querySelectorAll('.view').forEach((v) => v.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach((b) => {
+    b.classList.toggle('active', b.dataset.view === viewName);
+  });
+  document.getElementById(`view-${viewName}`).classList.add('active');
+  document.getElementById('main-nav').classList.remove('open');
+
+  if (viewName === 'dashboard') loadDashboard();
+  if (viewName === 'notas') loadNotasImportadas();
+  if (viewName === 'historico') loadHistoricoLista();
+  if (viewName === 'produtos') loadProdutos();
+  if (viewName === 'supermercados') loadSupermercados();
+}
+
+document.querySelectorAll('.nav-btn').forEach((btn) => {
+  btn.addEventListener('click', () => switchView(btn.dataset.view));
+});
+
+document.getElementById('btn-menu-toggle').addEventListener('click', () => {
+  const nav = document.getElementById('main-nav');
+  nav.classList.toggle('open');
+});
+
+document.getElementById('btn-atalho-importar').addEventListener('click', () => {
+  switchView('importar');
+});
+
+// ==================== DASHBOARD ====================
+document.getElementById('form-filtro-dashboard').addEventListener('submit', (e) => {
+  e.preventDefault();
+  loadDashboard();
+});
+
+document.getElementById('filtro-dash-mercado').addEventListener('change', () => {
+  loadDashboard();
+});
+
+document.getElementById('btn-limpar-filtro-dashboard').addEventListener('click', () => {
+  document.getElementById('filtro-dash-data-ini').value = '';
+  document.getElementById('filtro-dash-data-fim').value = '';
+  document.getElementById('filtro-dash-nota').value = '';
+  document.getElementById('filtro-dash-mercado').value = '';
+  document.getElementById('filtro-dash-produto').value = '';
+  loadDashboard();
+});
+
+async function loadDashboard() {
+  try {
+    const params = new URLSearchParams();
+    const dataInicio = document.getElementById('filtro-dash-data-ini').value;
+    const dataFim = document.getElementById('filtro-dash-data-fim').value;
+    const nota = document.getElementById('filtro-dash-nota').value.trim();
+    const mercado = document.getElementById('filtro-dash-mercado').value;
+    const produto = document.getElementById('filtro-dash-produto').value.trim();
+
+    if (dataInicio) params.set('dataInicio', dataInicio);
+    if (dataFim) params.set('dataFim', dataFim);
+    if (nota) params.set('nota', nota);
+    if (mercado) params.set('mercado', mercado);
+    if (produto) params.set('produto', produto);
+
+    const qs = params.toString();
+    const data = await apiFetch(`/api/dashboard${qs ? `?${qs}` : ''}`);
+    document.getElementById('stat-notas').textContent = data.totais.notasImportadas;
+    document.getElementById('stat-produtos').textContent = data.totais.produtosCadastrados;
+    document.getElementById('stat-supermercados').textContent = data.totais.supermercadosCadastrados;
+
+    // Atualiza opções de supermercados preservando a seleção atual
+    const selMercado = document.getElementById('filtro-dash-mercado');
+    const mercadoSelecionado = selMercado.value;
+    selMercado.innerHTML = '<option value="">Todos os mercados</option>' +
+      (data.supermercados || []).map((s) =>
+        `<option value="${s.id}" ${String(s.id) === String(mercadoSelecionado) ? 'selected' : ''}>${escapeHtml(s.nome)}</option>`
+      ).join('');
+
+    const totalInfo = document.getElementById('dashboard-total-filtrado');
+    totalInfo.textContent = `(${data.ultimasCompras.length} registro${data.ultimasCompras.length === 1 ? '' : 's'})`;
+
+    const tbody = document.getElementById('dashboard-ultimas-compras');
+    if (!data.ultimasCompras.length) {
+      tbody.innerHTML = '<tr><td colspan="7" class="empty">Nenhuma compra encontrada para os filtros informados.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = data.ultimasCompras.map((c) => `
+      <tr>
+        <td class="nowrap">${escapeHtml(c.data_compra_br)}</td>
+        <td class="nowrap">Nº ${escapeHtml(c.nota_numero)}</td>
+        <td>${escapeHtml(c.supermercado_nome)}</td>
+        <td>${escapeHtml(c.produto_nome)}</td>
+        <td class="nowrap">${escapeHtml(c.quantidade_texto)} ${escapeHtml(c.unidade_comercial)}</td>
+        <td class="nowrap">${escapeHtml(formatBRL(c.preco_unitario_centavos))}</td>
+        <td class="nowrap">${escapeHtml(formatBRL(c.preco_total_centavos))}</td>
+      </tr>
+    `).join('');
+  } catch (err) {
+    showAlert(err.message, 'error');
+  }
+}
+
+// ==================== IMPORTAÇÃO DE NOTA FISCAL ====================
+document.getElementById('form-upload-pdf').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const fileInput = document.getElementById('input-pdf');
+  const statusEl = document.getElementById('import-status');
+
+  if (!fileInput.files.length) {
+    showAlert('Selecione um arquivo PDF antes de processar.', 'error');
+    return;
+  }
+
+  const formData = new FormData();
+  formData.append('arquivo', fileInput.files[0]);
+
+  statusEl.textContent = 'Processando PDF e analisando produtos...';
+  statusEl.classList.remove('hidden');
+
+  try {
+    // Atualiza lista de produtos cadastrados para o select de conferência
+    const prodResp = await apiFetch('/api/produtos');
+    state.produtos = prodResp.produtos;
+
+    const data = await apiFetch('/api/importacao/processar', {
+      method: 'POST',
+      body: formData,
+    });
+
+    statusEl.classList.add('hidden');
+    state.importacaoAtual = {
+      ...data,
+      itens: data.itens.map((it) => ({
+        ...it,
+        produtoIdSelecionado: it.match.associacaoAutomatica && it.match.sugestaoPrincipal
+          ? it.match.sugestaoPrincipal.produtoId
+          : (it.match.sugestaoPrincipal ? it.match.sugestaoPrincipal.produtoId : ''),
+      })),
+    };
+
+    renderConferencia();
+  } catch (err) {
+    const detalhes = err.detalhes ? ` Detalhes: ${err.detalhes.join(' | ')}` : '';
+    const msgCompleta = `${err.message}${detalhes}`;
+    statusEl.textContent = msgCompleta;
+    showAlert(msgCompleta, 'error');
+  }
+});
+
+function renderConferencia() {
+  const imp = state.importacaoAtual;
+  const container = document.getElementById('conferencia-container');
+  if (!imp) {
+    container.classList.add('hidden');
+    return;
+  }
+
+  container.classList.remove('hidden');
+  document.getElementById('conferencia-resumo-nota').textContent =
+    `NFC-e Nº ${imp.nota.numero} (Série ${imp.nota.serie}) — Emitida em ${imp.nota.dataHoraEmissaoBr} — Total: ${formatBRL(imp.nota.valorTotalCentavos)}`;
+
+  const inputMercado = document.getElementById('input-mercado-padronizado');
+  inputMercado.value = imp.emitente.nomeExibicao || imp.emitente.razaoSocial;
+  inputMercado.oninput = () => {
+    const novoNome = inputMercado.value.trim() || imp.emitente.razaoSocial;
+    imp.emitente.nomeExibicao = novoNome;
+    document.querySelectorAll('.col-nome-mercado').forEach((td) => {
+      td.textContent = novoNome;
+    });
+  };
+
+  const badgeDup = document.getElementById('badge-duplicidade');
+  badgeDup.classList.toggle('hidden', !imp.duplicada);
+  if (imp.duplicada) {
+    showAlert('Atenção: Esta nota fiscal já foi importada anteriormente e não poderá ser duplicada.', 'warning');
+  }
+
+  const tbody = document.getElementById('tbody-conferencia');
+  tbody.innerHTML = imp.itens.map((item, idx) => {
+    const badgeHtml = getBadgeMatch(item.match);
+    const optionsHtml = buildProdutoOptions(item, item.produtoIdSelecionado);
+    const rowClass = !item.produtoIdSelecionado ? 'row-nao-identificado' : '';
+
+    return `
+      <tr class="${rowClass}" data-row-idx="${idx}">
+        <td>${escapeHtml(imp.nota.dataEmissaoBr)}</td>
+        <td class="col-nome-mercado">${escapeHtml(imp.emitente.nomeExibicao)}</td>
+        <td>
+          <strong>${escapeHtml(item.descricaoOriginal)}</strong>
+          <div><small>${escapeHtml(item.unidadeComercial)}</small></div>
+        </td>
+        <td>
+          <div class="match-cell">
+            ${badgeHtml}
+            <select data-item-idx="${idx}" class="select-produto-conferencia">
+              <option value="">-- Selecione um produto cadastrado --</option>
+              ${optionsHtml}
+            </select>
+            <button type="button" class="btn btn-secondary btn-sm btn-cadastrar-item" data-item-idx="${idx}">
+              + Cadastrar novo produto
+            </button>
+          </div>
+        </td>
+        <td>${escapeHtml(item.quantidadeTexto)} ${escapeHtml(item.unidadeComercial)}</td>
+        <td>${escapeHtml(formatBRL(item.valorUnitarioCentavos))}</td>
+        <td>${escapeHtml(formatBRL(item.valorTotalCentavos))}</td>
+      </tr>
+    `;
+  }).join('');
+
+  tbody.querySelectorAll('.select-produto-conferencia').forEach((sel) => {
+    sel.addEventListener('change', (e) => {
+      const idx = Number(e.target.dataset.itemIdx);
+      const val = e.target.value ? Number(e.target.value) : '';
+      state.importacaoAtual.itens[idx].produtoIdSelecionado = val;
+      const tr = tbody.querySelector(`tr[data-row-idx="${idx}"]`);
+      if (tr) {
+        tr.classList.toggle('row-nao-identificado', !val);
+      }
+    });
+  });
+
+  tbody.querySelectorAll('.btn-cadastrar-item').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      const idx = Number(e.target.dataset.itemIdx);
+      const item = state.importacaoAtual.itens[idx];
+      abrirModalProduto(null, {
+        nomePadronizado: item.descricaoOriginal,
+        unidadeReferencia: item.unidadeComercial,
+      }, (novoProduto) => {
+        state.produtos.push(novoProduto);
+        state.importacaoAtual.itens[idx].produtoIdSelecionado = novoProduto.id;
+        renderConferencia();
+      });
+    });
+  });
+}
+
+function getBadgeMatch(match) {
+  if (match.statusSugestao === 'SEGURO' && match.sugestaoPrincipal) {
+    return `<span class="badge badge-success">Sugestão segura (${match.sugestaoPrincipal.confiancaPercent}%)</span>`;
+  }
+  if (match.statusSugestao === 'DUVIDA' && match.sugestaoPrincipal) {
+    return `<span class="badge badge-warning">Conferir sugestão (${match.sugestaoPrincipal.confiancaPercent}%)</span>`;
+  }
+  return `<span class="badge badge-neutral">Sem correspondência segura</span>`;
+}
+
+function buildProdutoOptions(item, selectedId) {
+  const sugestoesIds = new Set((item.match.candidatos || []).map((c) => c.produtoId));
+  const candidatosHtml = (item.match.candidatos || []).map((c) => {
+    const sel = Number(selectedId) === Number(c.produtoId) ? 'selected' : '';
+    return `<option value="${c.produtoId}" ${sel}>★ ${escapeHtml(c.nomePadronizado)} (${c.confiancaPercent}%)</option>`;
+  }).join('');
+
+  const outrosHtml = state.produtos
+    .filter((p) => !sugestoesIds.has(p.id))
+    .map((p) => {
+      const sel = Number(selectedId) === Number(p.id) ? 'selected' : '';
+      return `<option value="${p.id}" ${sel}>${escapeHtml(p.nome_padronizado)}</option>`;
+    }).join('');
+
+  return `${candidatosHtml}${outrosHtml}`;
+}
+
+document.getElementById('btn-cancelar-importacao').addEventListener('click', () => {
+  state.importacaoAtual = null;
+  document.getElementById('input-pdf').value = '';
+  renderConferencia();
+});
+
+document.getElementById('btn-confirmar-importacao').addEventListener('click', async () => {
+  const imp = state.importacaoAtual;
+  if (!imp) return;
+
+  if (imp.duplicada) {
+    showAlert('Esta nota fiscal já foi importada anteriormente.', 'error');
+    return;
+  }
+
+  const pendentes = imp.itens.filter((it) => !it.produtoIdSelecionado);
+  if (pendentes.length > 0) {
+    showAlert(`Existem ${pendentes.length} item(ns) sem produto associado. Selecione ou cadastre um produto para cada item.`, 'error');
+    return;
+  }
+
+  try {
+    const payload = {
+      nota: imp.nota,
+      emitente: imp.emitente,
+      itens: imp.itens.map((it) => ({
+        numeroItem: it.numeroItem,
+        descricaoOriginal: it.descricaoOriginal,
+        produtoId: Number(it.produtoIdSelecionado),
+        quantidadeMilli: it.quantidadeMilli,
+        quantidadeTexto: it.quantidadeTexto,
+        unidadeComercial: it.unidadeComercial,
+        valorUnitarioCentavos: it.valorUnitarioCentavos,
+        valorTotalCentavos: it.valorTotalCentavos,
+      })),
+    };
+
+    const res = await apiFetch('/api/importacao/confirmar', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+
+    showAlert(res.mensagem || 'Importação confirmada com sucesso!', 'success');
+    state.importacaoAtual = null;
+    document.getElementById('input-pdf').value = '';
+    renderConferencia();
+    switchView('dashboard');
+  } catch (err) {
+    // Mantém os dados na tela em caso de erro de validação
+    showAlert(err.message, 'error');
+  }
+});
+
+// ==================== NOTAS IMPORTADAS (EDITAR / EXCLUIR) ====================
+let notaEmEdicaoId = null;
+
+async function loadNotasImportadas() {
+  document.getElementById('nota-edicao-card').classList.add('hidden');
+  try {
+    const data = await apiFetch('/api/notas');
+    const tbody = document.getElementById('tbody-notas-importadas');
+    if (!data.notas.length) {
+      tbody.innerHTML = '<tr><td colspan="6" class="empty">Nenhuma nota fiscal importada ainda.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = data.notas.map((n) => `
+      <tr>
+        <td>${escapeHtml(n.data_emissao_br)}</td>
+        <td><strong>${escapeHtml(n.supermercado_nome)}</strong></td>
+        <td>Nº ${escapeHtml(n.numero)} / ${escapeHtml(n.serie)}</td>
+        <td>${Number(n.quantidade_itens || 0)}</td>
+        <td>${escapeHtml(formatBRL(n.valor_total_centavos))}</td>
+        <td>
+          <button class="btn btn-secondary btn-sm btn-editar-nota" data-id="${n.id}" type="button">Editar</button>
+          <button class="btn btn-danger btn-sm btn-excluir-nota" data-id="${n.id}" data-num="${escapeHtml(n.numero)}" type="button">Excluir</button>
+        </td>
+      </tr>
+    `).join('');
+
+    tbody.querySelectorAll('.btn-editar-nota').forEach((btn) => {
+      btn.addEventListener('click', () => abrirEdicaoNota(Number(btn.dataset.id)));
+    });
+
+    tbody.querySelectorAll('.btn-excluir-nota').forEach((btn) => {
+      btn.addEventListener('click', () => excluirNotaPorId(Number(btn.dataset.id), btn.dataset.num));
+    });
+  } catch (err) {
+    showAlert(err.message, 'error');
+  }
+}
+
+async function abrirEdicaoNota(notaId) {
+  try {
+    const [notaResp, prodResp] = await Promise.all([
+      apiFetch(`/api/notas/${notaId}`),
+      apiFetch('/api/produtos'),
+    ]);
+    state.produtos = prodResp.produtos;
+    notaEmEdicaoId = notaId;
+
+    const { nota, itens } = notaResp;
+    document.getElementById('nota-edicao-titulo').textContent = `Editar NFC-e Nº ${nota.numero}`;
+    document.getElementById('nota-edicao-subtitulo').textContent =
+      `Emitida em ${nota.data_emissao_br} — Razão Social: ${nota.razao_social} — Total: ${formatBRL(nota.valor_total_centavos)}`;
+    document.getElementById('edit-nota-mercado').value = nota.supermercado_nome || nota.razao_social;
+
+    const tbody = document.getElementById('tbody-nota-edicao-itens');
+    tbody.innerHTML = itens.map((it) => {
+      const options = state.produtos.map((p) => {
+        const sel = Number(p.id) === Number(it.produto_id) ? 'selected' : '';
+        return `<option value="${p.id}" ${sel}>${escapeHtml(p.nome_padronizado)}</option>`;
+      }).join('');
+
+      return `
+        <tr>
+          <td>${it.numero_item}</td>
+          <td>${escapeHtml(it.descricao_original)}</td>
+          <td>
+            <select class="select-edit-item-nota" data-item-id="${it.id}">
+              ${options}
+            </select>
+          </td>
+          <td>${escapeHtml(it.quantidade_texto)} ${escapeHtml(it.unidade_comercial)}</td>
+          <td>${escapeHtml(formatBRL(it.valor_unitario_centavos))}</td>
+          <td>${escapeHtml(formatBRL(it.valor_total_centavos))}</td>
+        </tr>
+      `;
+    }).join('');
+
+    const card = document.getElementById('nota-edicao-card');
+    card.classList.remove('hidden');
+    card.scrollIntoView({ behavior: 'smooth' });
+  } catch (err) {
+    showAlert(err.message, 'error');
+  }
+}
+
+document.getElementById('btn-fechar-edicao-nota').addEventListener('click', () => {
+  notaEmEdicaoId = null;
+  document.getElementById('nota-edicao-card').classList.add('hidden');
+});
+
+document.getElementById('btn-salvar-edicao-nota').addEventListener('click', async () => {
+  if (!notaEmEdicaoId) return;
+  const nomeMercadoPadronizado = document.getElementById('edit-nota-mercado').value.trim();
+  const itens = Array.from(document.querySelectorAll('.select-edit-item-nota')).map((sel) => ({
+    itemId: Number(sel.dataset.itemId),
+    produtoId: Number(sel.value),
+  }));
+
+  try {
+    const res = await apiFetch(`/api/notas/${notaEmEdicaoId}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ nomeMercadoPadronizado, itens }),
+    });
+    showAlert(res.mensagem || 'Nota fiscal atualizada!', 'success');
+    notaEmEdicaoId = null;
+    loadNotasImportadas();
+  } catch (err) {
+    showAlert(err.message, 'error');
+  }
+});
+
+document.getElementById('btn-excluir-nota-aberta').addEventListener('click', () => {
+  if (notaEmEdicaoId) {
+    excluirNotaPorId(notaEmEdicaoId, '');
+  }
+});
+
+async function excluirNotaPorId(notaId, numeroNota) {
+  const label = numeroNota ? `Nº ${numeroNota}` : `#${notaId}`;
+  if (!window.confirm(`Deseja realmente excluir a nota fiscal ${label}? Todos os itens e preços registrados por esta nota serão removidos.`)) {
+    return;
+  }
+  try {
+    const res = await apiFetch(`/api/notas/${notaId}`, { method: 'DELETE' });
+    showAlert(res.mensagem || 'Nota excluída com sucesso!', 'success');
+    notaEmEdicaoId = null;
+    loadNotasImportadas();
+  } catch (err) {
+    showAlert(err.message, 'error');
+  }
+}
+
+// ==================== HISTÓRICO DE PRODUTOS ====================
+document.getElementById('form-busca-historico').addEventListener('submit', (e) => {
+  e.preventDefault();
+  loadHistoricoLista();
+});
+
+async function loadHistoricoLista() {
+  const q = document.getElementById('input-busca-historico').value.trim();
+  const container = document.getElementById('historico-resultados');
+  document.getElementById('historico-detalhe-card').classList.add('hidden');
+
+  try {
+    const data = await apiFetch(`/api/historico/produtos?q=${encodeURIComponent(q)}`);
+    if (!data.produtos.length) {
+      container.innerHTML = '<p class="help-text">Nenhum produto encontrado.</p>';
+      return;
+    }
+
+    container.innerHTML = data.produtos.map((p) => {
+      const precosHtml = p.ultimosTresPrecos.length
+        ? `<ul class="mini-list">
+            ${p.ultimosTresPrecos.map((u) => `
+              <li>
+                <span>
+                  ${escapeHtml(u.data_compra_br)} — ${escapeHtml(u.supermercado_nome)}
+                  <br><small class="help-text">NF: ${escapeHtml(u.descricao_original_nota || '')}</small>
+                </span>
+                <strong>${escapeHtml(formatBRL(u.preco_unitario_centavos))}</strong>
+              </li>
+            `).join('')}
+          </ul>`
+        : '<p class="help-text">Sem compras registradas.</p>';
+
+      return `
+        <article class="hist-card">
+          <div>
+            <h4>${escapeHtml(p.nome_padronizado)}</h4>
+            <small class="help-text">${escapeHtml([p.marca, p.peso_volume, p.unidade_referencia].filter(Boolean).join(' • '))}</small>
+            ${precosHtml}
+          </div>
+          <button class="btn btn-primary btn-sm btn-ver-historico" data-prod-id="${p.id}" type="button">
+            Ver histórico completo
+          </button>
+        </article>
+      `;
+    }).join('');
+
+    container.querySelectorAll('.btn-ver-historico').forEach((btn) => {
+      btn.addEventListener('click', () => abrirDetalheHistorico(Number(btn.dataset.prodId)));
+    });
+  } catch (err) {
+    showAlert(err.message, 'error');
+  }
+}
+
+async function abrirDetalheHistorico(produtoId) {
+  try {
+    const data = await apiFetch(`/api/historico/produtos/${produtoId}`);
+    const card = document.getElementById('historico-detalhe-card');
+    card.classList.remove('hidden');
+
+    document.getElementById('detalhe-produto-nome').textContent = data.produto.nome_padronizado;
+    document.getElementById('detalhe-produto-meta').textContent =
+      [data.produto.marca, data.produto.peso_volume, data.produto.unidade_referencia].filter(Boolean).join(' • ');
+
+    const tbody3 = document.getElementById('tbody-ultimos-tres');
+    tbody3.innerHTML = data.ultimosTresPrecos.length
+      ? data.ultimosTresPrecos.map((u) => `
+          <tr>
+            <td>${escapeHtml(u.data_compra_br)}</td>
+            <td>${escapeHtml(u.supermercado_nome)}</td>
+            <td>${escapeHtml(u.descricao_original_nota || '')}</td>
+            <td><strong>${escapeHtml(formatBRL(u.preco_unitario_centavos))}</strong></td>
+          </tr>
+        `).join('')
+      : '<tr><td colspan="4" class="empty">Nenhuma compra registrada para este produto.</td></tr>';
+
+    const tbodyFull = document.getElementById('tbody-historico-completo');
+    tbodyFull.innerHTML = data.historicoCompleto.length
+      ? data.historicoCompleto.map((h) => `
+          <tr>
+            <td>${escapeHtml(h.data_compra_br)}</td>
+            <td>${escapeHtml(h.supermercado_nome)}</td>
+            <td>${escapeHtml(h.descricao_original_nota)}</td>
+            <td>${escapeHtml(h.quantidade_texto)}</td>
+            <td>${escapeHtml(h.unidade_comercial)}</td>
+            <td>${escapeHtml(formatBRL(h.preco_unitario_centavos))}</td>
+            <td>${escapeHtml(formatBRL(h.preco_total_centavos))}</td>
+          </tr>
+        `).join('')
+      : '<tr><td colspan="7" class="empty">Sem registros.</td></tr>';
+
+    renderGraficoEvolucao(data.serieGrafico);
+    card.scrollIntoView({ behavior: 'smooth' });
+  } catch (err) {
+    showAlert(err.message, 'error');
+  }
+}
+
+document.getElementById('btn-fechar-detalhe').addEventListener('click', () => {
+  document.getElementById('historico-detalhe-card').classList.add('hidden');
+});
+
+function renderGraficoEvolucao(serie) {
+  const box = document.getElementById('grafico-evolucao');
+  if (!serie || serie.length === 0) {
+    box.innerHTML = '<p class="help-text">Não há registros suficientes para exibir o gráfico.</p>';
+    return;
+  }
+
+  if (serie.length === 1) {
+    box.innerHTML = `<p class="help-text">Apenas 1 registro armazenado (${escapeHtml(serie[0].dataBr)}: ${escapeHtml(formatBRL(serie[0].precoUnitarioCentavos))}). O gráfico de evolução será traçado conforme novas compras forem importadas.</p>`;
+    return;
+  }
+
+  const width = Math.max(460, serie.length * 90);
+  const height = 220;
+  const padL = 55;
+  const padR = 25;
+  const padT = 20;
+  const padB = 45;
+  const plotW = width - padL - padR;
+  const plotH = height - padT - padB;
+
+  const prices = serie.map((s) => s.precoUnitarioReais);
+  const minP = Math.min(...prices) * 0.92;
+  const maxP = Math.max(...prices) * 1.08 || 1;
+  const rangeP = maxP - minP || 1;
+
+  const coords = serie.map((pt, i) => {
+    const x = padL + (i / (serie.length - 1)) * plotW;
+    const y = padT + plotH - ((pt.precoUnitarioReais - minP) / rangeP) * plotH;
+    return { x, y, pt };
+  });
+
+  const polyline = coords.map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
+
+  const svg = `
+    <svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="Evolução de preços">
+      <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT + plotH}" stroke="#cbd5e1" />
+      <line x1="${padL}" y1="${padT + plotH}" x2="${width - padR}" y2="${padT + plotH}" stroke="#cbd5e1" />
+      <polyline fill="none" stroke="#1d4ed8" stroke-width="3" points="${polyline}" />
+      ${coords.map((c) => `
+        <circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="5" fill="#1d4ed8" />
+        <text x="${c.x.toFixed(1)}" y="${(c.y - 10).toFixed(1)}" text-anchor="middle" font-size="11" fill="#0f172a">
+          R$ ${c.pt.precoUnitarioReais.toFixed(2).replace('.', ',')}
+        </text>
+        <text x="${c.x.toFixed(1)}" y="${height - 15}" text-anchor="middle" font-size="10" fill="#64748b">
+          ${escapeHtml(c.pt.dataBr)}
+        </text>
+      `).join('')}
+    </svg>
+  `;
+  box.innerHTML = svg;
+}
+
+// ==================== CADASTRO DE PRODUTOS ====================
+document.getElementById('form-busca-produtos').addEventListener('submit', (e) => {
+  e.preventDefault();
+  loadProdutos();
+});
+
+async function loadProdutos() {
+  const q = document.getElementById('input-busca-produtos').value.trim();
+  try {
+    const data = await apiFetch(`/api/produtos?incluirInativos=1&q=${encodeURIComponent(q)}`);
+    state.produtos = data.produtos;
+    const tbody = document.getElementById('tbody-produtos');
+
+    if (!data.produtos.length) {
+      tbody.innerHTML = '<tr><td colspan="8" class="empty">Nenhum produto cadastrado.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = data.produtos.map((p) => {
+      const alts = (p.descricoes_alternativas || []).map((a) => a.descricao_original).join(', ');
+      return `
+        <tr>
+          <td><strong>${escapeHtml(p.nome_padronizado)}</strong></td>
+          <td>${escapeHtml(p.marca || '-')}</td>
+          <td>${escapeHtml(p.peso_volume || '-')}</td>
+          <td>${escapeHtml(p.unidade_referencia)}</td>
+          <td><small>${escapeHtml(alts || '-')}</small></td>
+          <td>${Number(p.total_compras || 0)}</td>
+          <td>
+            <span class="badge ${p.ativo ? 'badge-success' : 'badge-neutral'}">
+              ${p.ativo ? 'Ativo' : 'Inativo'}
+            </span>
+          </td>
+          <td>
+            <button class="btn btn-secondary btn-sm btn-editar-prod" data-id="${p.id}" type="button">Editar</button>
+            <button class="btn btn-primary btn-sm btn-hist-prod" data-id="${p.id}" type="button">Histórico</button>
+          </td>
+        </tr>
+      `;
+    }).join('');
+
+    tbody.querySelectorAll('.btn-editar-prod').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const prod = state.produtos.find((x) => x.id === Number(btn.dataset.id));
+        if (prod) abrirModalProduto(prod);
+      });
+    });
+
+    tbody.querySelectorAll('.btn-hist-prod').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = Number(btn.dataset.id);
+        switchView('historico');
+        abrirDetalheHistorico(id);
+      });
+    });
+  } catch (err) {
+    showAlert(err.message, 'error');
+  }
+}
+
+document.getElementById('btn-novo-produto').addEventListener('click', () => abrirModalProduto());
+
+function abrirModalProduto(produto = null, prefill = null, onCreated = null) {
+  state.callbackNovoProdutoModal = onCreated;
+  document.getElementById('modal-produto-titulo').textContent = produto ? 'Editar Produto' : 'Cadastrar Produto';
+  document.getElementById('prod-id').value = produto ? produto.id : '';
+  document.getElementById('prod-nome').value = produto ? produto.nome_padronizado : (prefill?.nomePadronizado || '');
+  document.getElementById('prod-marca').value = produto ? (produto.marca || '') : '';
+  document.getElementById('prod-peso').value = produto ? (produto.peso_volume || '') : '';
+  document.getElementById('prod-unidade').value = produto ? produto.unidade_referencia : (prefill?.unidadeReferencia || 'UN');
+
+  const ativoWrap = document.getElementById('prod-ativo-wrap');
+  ativoWrap.classList.toggle('hidden', !produto);
+  document.getElementById('prod-ativo').checked = produto ? Boolean(produto.ativo) : true;
+
+  document.getElementById('modal-produto').classList.remove('hidden');
+}
+
+function fecharModalProduto() {
+  document.getElementById('modal-produto').classList.add('hidden');
+  state.callbackNovoProdutoModal = null;
+}
+
+document.getElementById('btn-fechar-modal-produto').addEventListener('click', fecharModalProduto);
+document.getElementById('btn-cancelar-modal-produto').addEventListener('click', fecharModalProduto);
+
+document.getElementById('form-produto').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const id = document.getElementById('prod-id').value;
+  const payload = {
+    nomePadronizado: document.getElementById('prod-nome').value.trim(),
+    marca: document.getElementById('prod-marca').value.trim() || null,
+    pesoVolume: document.getElementById('prod-peso').value.trim() || null,
+    unidadeReferencia: document.getElementById('prod-unidade').value,
+    ativo: document.getElementById('prod-ativo').checked,
+  };
+
+  try {
+    if (id) {
+      await apiFetch(`/api/produtos/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      showAlert('Produto atualizado com sucesso!', 'success');
+      fecharModalProduto();
+      loadProdutos();
+    } else {
+      const data = await apiFetch('/api/produtos', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      showAlert('Produto cadastrado com sucesso!', 'success');
+      const cb = state.callbackNovoProdutoModal;
+      fecharModalProduto();
+      if (cb) {
+        cb(data.produto);
+      } else {
+        loadProdutos();
+      }
+    }
+  } catch (err) {
+    showAlert(err.message, 'error');
+  }
+});
+
+// ==================== CADASTRO DE SUPERMERCADOS ====================
+async function loadSupermercados() {
+  try {
+    const data = await apiFetch('/api/supermercados');
+    state.supermercados = data.supermercados;
+    const tbody = document.getElementById('tbody-supermercados');
+
+    if (!data.supermercados.length) {
+      tbody.innerHTML = '<tr><td colspan="5" class="empty">Nenhum supermercado cadastrado.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = data.supermercados.map((s) => `
+      <tr>
+        <td><strong>${escapeHtml(s.nome_exibicao || s.razao_social)}</strong></td>
+        <td>${escapeHtml(s.razao_social)}</td>
+        <td>${escapeHtml(formatCnpj(s.cnpj))}</td>
+        <td>${Number(s.total_notas || 0)}</td>
+        <td>
+          <button class="btn btn-secondary btn-sm btn-editar-sup" data-id="${s.id}" type="button">Editar</button>
+        </td>
+      </tr>
+    `).join('');
+
+    tbody.querySelectorAll('.btn-editar-sup').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const sup = state.supermercados.find((x) => x.id === Number(btn.dataset.id));
+        if (sup) abrirModalSupermercado(sup);
+      });
+    });
+  } catch (err) {
+    showAlert(err.message, 'error');
+  }
+}
+
+document.getElementById('btn-novo-supermercado').addEventListener('click', () => abrirModalSupermercado());
+
+function abrirModalSupermercado(sup = null) {
+  document.getElementById('modal-supermercado-titulo').textContent = sup ? 'Editar Supermercado' : 'Cadastrar Supermercado';
+  document.getElementById('sup-id').value = sup ? sup.id : '';
+  document.getElementById('sup-cnpj').value = sup ? formatCnpj(sup.cnpj) : '';
+  document.getElementById('sup-cnpj').disabled = Boolean(sup);
+  document.getElementById('sup-razao').value = sup ? sup.razao_social : '';
+  document.getElementById('sup-exibicao').value = sup ? (sup.nome_exibicao || '') : '';
+  document.getElementById('modal-supermercado').classList.remove('hidden');
+}
+
+function fecharModalSupermercado() {
+  document.getElementById('modal-supermercado').classList.add('hidden');
+}
+
+document.getElementById('btn-fechar-modal-supermercado').addEventListener('click', fecharModalSupermercado);
+document.getElementById('btn-cancelar-modal-supermercado').addEventListener('click', fecharModalSupermercado);
+
+document.getElementById('form-supermercado').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const id = document.getElementById('sup-id').value;
+  const payload = {
+    cnpj: document.getElementById('sup-cnpj').value.trim(),
+    razaoSocial: document.getElementById('sup-razao').value.trim(),
+    nomeExibicao: document.getElementById('sup-exibicao').value.trim(),
+  };
+
+  try {
+    if (id) {
+      await apiFetch(`/api/supermercados/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      showAlert('Supermercado atualizado com sucesso!', 'success');
+    } else {
+      await apiFetch('/api/supermercados', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      showAlert('Supermercado cadastrado com sucesso!', 'success');
+    }
+    fecharModalSupermercado();
+    loadSupermercados();
+  } catch (err) {
+    showAlert(err.message, 'error');
+  }
+});
+
+// Inicialização
+loadDashboard();

@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Controle de Preços de Mercado</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-icon" aria-hidden="true">🛒</span>
+        <div>
+          <h1>Controle de Preços</h1>
+          <p class="brand-sub">Histórico real de supermercado (NFC-e)</p>
+        </div>
+      </div>
+      <button id="btn-menu-toggle" class="menu-toggle" type="button" aria-label="Abrir menu" aria-expanded="false">
+        ☰ Menu
+      </button>
+    </div>
+    <nav id="main-nav" class="nav" aria-label="Menu principal">
+      <button class="nav-btn active" data-view="dashboard" type="button">Dashboard</button>
+      <button class="nav-btn" data-view="importar" type="button">Importar Nota Fiscal</button>
+      <button class="nav-btn" data-view="notas" type="button">Notas Importadas</button>
+      <button class="nav-btn" data-view="historico" type="button">Histórico de Produtos</button>
+      <button class="nav-btn" data-view="produtos" type="button">Cadastro de Produtos</button>
+      <button class="nav-btn" data-view="supermercados" type="button">Cadastro de Supermercados</button>
+    </nav>
+  </header>
+
+  <main class="container">
+    <div id="global-alert" class="alert hidden" role="status"></div>
+
+    <!-- 1. DASHBOARD -->
+    <section id="view-dashboard" class="view active">
+      <div class="section-header">
+        <h2>Dashboard</h2>
+        <button class="btn btn-primary" id="btn-atalho-importar" type="button">+ Importar NFC-e</button>
+      </div>
+
+      <div class="stats-grid">
+        <article class="stat-card">
+          <span class="stat-label">Notas importadas</span>
+          <strong class="stat-value" id="stat-notas">0</strong>
+        </article>
+        <article class="stat-card">
+          <span class="stat-label">Produtos cadastrados</span>
+          <strong class="stat-value" id="stat-produtos">0</strong>
+        </article>
+        <article class="stat-card">
+          <span class="stat-label">Supermercados cadastrados</span>
+          <strong class="stat-value" id="stat-supermercados">0</strong>
+        </article>
+      </div>
+
+      <div class="card">
+        <div class="section-header">
+          <h3>Compras registradas <small id="dashboard-total-filtrado" class="help-text"></small></h3>
+        </div>
+
+        <form id="form-filtro-dashboard" class="dashboard-filters">
+          <label>
+            Data inicial
+            <input id="filtro-dash-data-ini" type="date" />
+          </label>
+          <label>
+            Data final
+            <input id="filtro-dash-data-fim" type="date" />
+          </label>
+          <label>
+            Nota fiscal
+            <input id="filtro-dash-nota" type="text" placeholder="Ex: 499751" />
+          </label>
+          <label>
+            Mercado
+            <select id="filtro-dash-mercado">
+              <option value="">Todos os mercados</option>
+            </select>
+          </label>
+          <label>
+            Produto
+            <input id="filtro-dash-produto" type="search" placeholder="Nome do produto..." />
+          </label>
+          <div class="filter-actions">
+            <button class="btn btn-primary btn-sm" type="submit">Filtrar</button>
+            <button id="btn-limpar-filtro-dashboard" class="btn btn-secondary btn-sm" type="button">Limpar</button>
+          </div>
+        </form>
+
+        <div class="table-responsive">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Data</th>
+                <th>Nota</th>
+                <th>Supermercado</th>
+                <th>Produto</th>
+                <th>Qtd</th>
+                <th>Preço unitário</th>
+                <th>Total</th>
+              </tr>
+            </thead>
+            <tbody id="dashboard-ultimas-compras">
+              <tr><td colspan="7" class="empty">Carregando...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. IMPORTAR NOTA FISCAL -->
+    <section id="view-importar" class="view">
+      <div class="section-header">
+        <h2>Importar Nota Fiscal</h2>
+      </div>
+
+      <div class="card">
+        <p class="help-text">
+          Envie o arquivo PDF da Consulta Resumida de NFC-e (SEFAZ/MG) para leitura automática dos produtos e conferência antes de salvar.
+        </p>
+        <form id="form-upload-pdf" class="upload-box">
+          <label class="file-label" for="input-pdf">
+            <span>Selecionar arquivo PDF da NFC-e</span>
+            <input id="input-pdf" type="file" accept="application/pdf,.pdf" required />
+          </label>
+          <button id="btn-processar-pdf" class="btn btn-primary" type="submit">Processar PDF</button>
+        </form>
+        <div id="import-status" class="status-box hidden"></div>
+      </div>
+
+      <div id="conferencia-container" class="card hidden">
+        <div class="conferencia-header">
+          <div>
+            <h3>Conferência da Importação</h3>
+            <p id="conferencia-resumo-nota" class="help-text"></p>
+            <div class="mercado-padrao-box">
+              <label for="input-mercado-padronizado">
+                <strong>Nome padronizado do mercado:</strong>
+              </label>
+              <input id="input-mercado-padronizado" type="text" placeholder="Ex: Mercado BH" />
+            </div>
+          </div>
+          <span id="badge-duplicidade" class="badge badge-danger hidden">NOTA JÁ IMPORTADA</span>
+        </div>
+
+        <div class="table-responsive">
+          <table class="table table-conferencia">
+            <thead>
+              <tr>
+                <th>Data de compra</th>
+                <th>Nome do mercado</th>
+                <th>Nome do produto importado</th>
+                <th>Nome do produto localizado</th>
+                <th>Quantidade</th>
+                <th>Preço unitário</th>
+                <th>Preço total</th>
+              </tr>
+            </thead>
+            <tbody id="tbody-conferencia"></tbody>
+          </table>
+        </div>
+
+        <div class="conferencia-actions">
+          <button id="btn-cancelar-importacao" class="btn btn-secondary" type="button">Limpar</button>
+          <button id="btn-confirmar-importacao" class="btn btn-success" type="button">CONFIRMAR IMPORTAÇÃO</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2B. NOTAS IMPORTADAS (EDITAR / EXCLUIR POR NOTA) -->
+    <section id="view-notas" class="view">
+      <div class="section-header">
+        <h2>Notas Importadas</h2>
+      </div>
+
+      <div class="card">
+        <div class="table-responsive">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Data</th>
+                <th>Mercado</th>
+                <th>Nº / Série</th>
+                <th>Itens</th>
+                <th>Valor total</th>
+                <th>Ações</th>
+              </tr>
+            </thead>
+            <tbody id="tbody-notas-importadas"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="nota-edicao-card" class="card hidden">
+        <div class="section-header">
+          <div>
+            <h3 id="nota-edicao-titulo">Editar Nota Importada</h3>
+            <p id="nota-edicao-subtitulo" class="help-text"></p>
+          </div>
+          <button id="btn-fechar-edicao-nota" class="btn btn-secondary" type="button">Cancelar</button>
+        </div>
+
+        <div class="mercado-padrao-box" style="margin-bottom: 1rem;">
+          <label for="edit-nota-mercado"><strong>Nome padronizado do mercado:</strong></label>
+          <input id="edit-nota-mercado" type="text" placeholder="Ex: Mercado BH" />
+        </div>
+
+        <div class="table-responsive">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Item</th>
+                <th>Descrição original da nota</th>
+                <th>Produto associado</th>
+                <th>Quantidade</th>
+                <th>Preço unitário</th>
+                <th>Preço total</th>
+              </tr>
+            </thead>
+            <tbody id="tbody-nota-edicao-itens"></tbody>
+          </table>
+        </div>
+
+        <div class="conferencia-actions">
+          <button id="btn-excluir-nota-aberta" class="btn btn-danger" type="button">Excluir Nota Inteira</button>
+          <button id="btn-salvar-edicao-nota" class="btn btn-success" type="button">Salvar Alterações</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. HISTÓRICO DE PRODUTOS -->
+    <section id="view-historico" class="view">
+      <div class="section-header">
+        <h2>Histórico de Produtos</h2>
+      </div>
+
+      <div class="card">
+        <form id="form-busca-historico" class="search-bar">
+          <input
+            id="input-busca-historico"
+            type="search"
+            placeholder="Pesquisar produto pelo nome ou descrição da nota (ex: arroz, acem, cerveja)..."
+          />
+          <button class="btn btn-primary" type="submit">Pesquisar</button>
+        </form>
+        <div id="historico-resultados" class="historico-lista"></div>
+      </div>
+
+      <div id="historico-detalhe-card" class="card hidden">
+        <div class="section-header">
+          <div>
+            <h3 id="detalhe-produto-nome">Produto</h3>
+            <p id="detalhe-produto-meta" class="help-text"></p>
+          </div>
+          <button id="btn-fechar-detalhe" class="btn btn-secondary" type="button">Voltar à lista</button>
+        </div>
+
+        <div class="subcard">
+          <h4>Últimos três preços</h4>
+          <div class="table-responsive">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>Data</th>
+                  <th>Mercado</th>
+                  <th>Produto na nota</th>
+                  <th>Preço unitário</th>
+                </tr>
+              </thead>
+              <tbody id="tbody-ultimos-tres"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="subcard">
+          <h4>Evolução do preço unitário</h4>
+          <div id="grafico-evolucao" class="chart-box"></div>
+        </div>
+
+        <div class="subcard">
+          <h4>Histórico completo de compras</h4>
+          <div class="table-responsive">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>Data da compra</th>
+                  <th>Supermercado</th>
+                  <th>Descrição na nota</th>
+                  <th>Quantidade</th>
+                  <th>Unidade</th>
+                  <th>Preço unitário</th>
+                  <th>Valor total</th>
+                </tr>
+              </thead>
+              <tbody id="tbody-historico-completo"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. CADASTRO DE PRODUTOS -->
+    <section id="view-produtos" class="view">
+      <div class="section-header">
+        <h2>Cadastro de Produtos</h2>
+        <button id="btn-novo-produto" class="btn btn-primary" type="button">+ Novo Produto</button>
+      </div>
+
+      <div class="card">
+        <form id="form-busca-produtos" class="search-bar">
+          <input id="input-busca-produtos" type="search" placeholder="Buscar produto cadastrado..." />
+          <button class="btn btn-primary" type="submit">Buscar</button>
+        </form>
+
+        <div class="table-responsive">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Nome padronizado</th>
+                <th>Marca</th>
+                <th>Peso / Volume</th>
+                <th>Unidade</th>
+                <th>Descrições na nota</th>
+                <th>Compras</th>
+                <th>Situação</th>
+                <th>Ações</th>
+              </tr>
+            </thead>
+            <tbody id="tbody-produtos"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. CADASTRO DE SUPERMERCADOS -->
+    <section id="view-supermercados" class="view">
+      <div class="section-header">
+        <h2>Cadastro de Supermercados</h2>
+        <button id="btn-novo-supermercado" class="btn btn-primary" type="button">+ Novo Supermercado</button>
+      </div>
+
+      <div class="card">
+        <div class="table-responsive">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Nome de exibição</th>
+                <th>Razão social</th>
+                <th>CNPJ</th>
+                <th>Notas importadas</th>
+                <th>Ações</th>
+              </tr>
+            </thead>
+            <tbody id="tbody-supermercados"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- MODAL DE PRODUTO (CRIAR / EDITAR) -->
+  <div id="modal-produto" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3 id="modal-produto-titulo">Cadastrar Produto</h3>
+        <button class="modal-close" id="btn-fechar-modal-produto" type="button" aria-label="Fechar">✕</button>
+      </div>
+      <form id="form-produto" class="form-grid">
+        <input type="hidden" id="prod-id" />
+        <label>
+          Nome padronizado (agrupador) *
+          <input id="prod-nome" type="text" required placeholder="Ex: OLEO DE SOJA 900ML" />
+        </label>
+        <label>
+          Marca (opcional)
+          <input id="prod-marca" type="text" placeholder="Opcional — deixe vazio para agrupar marcas" />
+        </label>
+        <div class="form-row">
+          <label>
+            Peso ou Volume
+            <input id="prod-peso" type="text" placeholder="Ex: 5KG, 1L, 473ML" />
+          </label>
+          <label>
+            Unidade de referência *
+            <select id="prod-unidade" required>
+              <option value="UN">UN (Unidade)</option>
+              <option value="KG">KG (Quilograma)</option>
+              <option value="LT">LT (Lata/Litro)</option>
+              <option value="L">L (Litro)</option>
+              <option value="PT">PT (Pacote)</option>
+              <option value="CX">CX (Caixa)</option>
+              <option value="G">G (Grama)</option>
+              <option value="ML">ML (Mililitro)</option>
+            </select>
+          </label>
+        </div>
+        <label id="prod-ativo-wrap" class="checkbox-label hidden">
+          <input id="prod-ativo" type="checkbox" checked />
+          Produto ativo no cadastro
+        </label>
+        <div class="modal-actions">
+          <button class="btn btn-secondary" id="btn-cancelar-modal-produto" type="button">Cancelar</button>
+          <button class="btn btn-primary" type="submit">Salvar Produto</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL DE SUPERMERCADO -->
+  <div id="modal-supermercado" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3 id="modal-supermercado-titulo">Cadastrar Supermercado</h3>
+        <button class="modal-close" id="btn-fechar-modal-supermercado" type="button" aria-label="Fechar">✕</button>
+      </div>
+      <form id="form-supermercado" class="form-grid">
+        <input type="hidden" id="sup-id" />
+        <label>
+          CNPJ *
+          <input id="sup-cnpj" type="text" required placeholder="00.000.000/0000-00" />
+        </label>
+        <label>
+          Razão social *
+          <input id="sup-razao" type="text" required />
+        </label>
+        <label>
+          Nome padronizado (como você conhece o mercado)
+          <input id="sup-exibicao" type="text" placeholder="Ex: Mercado BH" />
+        </label>
+        <div class="modal-actions">
+          <button class="btn btn-secondary" id="btn-cancelar-modal-supermercado" type="button">Cancelar</button>
+          <button class="btn btn-primary" type="submit">Salvar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="/js/app.js" type="module"></script>
+</body>
+</html>

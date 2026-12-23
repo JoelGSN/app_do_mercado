@@ -1,0 +1,196 @@
+import { Router } from 'express';
+import { normalizeProductText } from '../services/productMatcher.js';
+
+export function createNotasRouter(getDb) {
+  const router = Router();
+
+  // Lista todas as notas importadas
+  router.get('/', async (_req, res, next) => {
+    try {
+      const db = await getDb();
+      const notas = await db.all(
+        `SELECT
+          nf.id,
+          nf.chave_acesso,
+          nf.chave_acesso_formatada,
+          nf.modelo,
+          nf.serie,
+          nf.numero,
+          nf.data_emissao,
+          nf.data_emissao_br,
+          nf.valor_total_centavos,
+          nf.supermercado_id,
+          COALESCE(s.nome_exibicao, s.razao_social) AS supermercado_nome,
+          s.razao_social,
+          s.cnpj,
+          (SELECT COUNT(*) FROM itens_nota_fiscal inf WHERE inf.nota_fiscal_id = nf.id) AS quantidade_itens
+        FROM notas_fiscais nf
+        JOIN supermercados s ON s.id = nf.supermercado_id
+        ORDER BY nf.data_emissao DESC, nf.id DESC`
+      );
+      res.json({ notas });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Detalhes de uma nota importada com seus itens
+  router.get('/:id', async (req, res, next) => {
+    try {
+      const db = await getDb();
+      const id = Number(req.params.id);
+      if (!Number.isInteger(id)) {
+        return res.status(400).json({ erro: 'ID de nota fiscal inválido.' });
+      }
+
+      const nota = await db.get(
+        `SELECT
+          nf.*,
+          COALESCE(s.nome_exibicao, s.razao_social) AS supermercado_nome,
+          s.nome_exibicao,
+          s.razao_social,
+          s.cnpj
+        FROM notas_fiscais nf
+        JOIN supermercados s ON s.id = nf.supermercado_id
+        WHERE nf.id = ?`,
+        [id]
+      );
+
+      if (!nota) {
+        return res.status(404).json({ erro: 'Nota fiscal não encontrada.' });
+      }
+
+      const itens = await db.all(
+        `SELECT
+          inf.*,
+          p.nome_padronizado AS produto_nome
+        FROM itens_nota_fiscal inf
+        JOIN produtos p ON p.id = inf.produto_id
+        WHERE inf.nota_fiscal_id = ?
+        ORDER BY inf.numero_item ASC, inf.id ASC`,
+        [id]
+      );
+
+      return res.json({ nota, itens });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  // Edita nome padronizado do mercado e/ou associações de produtos da nota inteira
+  router.put('/:id', async (req, res, next) => {
+    try {
+      const db = await getDb();
+      const id = Number(req.params.id);
+      if (!Number.isInteger(id)) {
+        return res.status(400).json({ erro: 'ID de nota fiscal inválido.' });
+      }
+
+      const nomeMercadoPadronizado = req.body?.nomeMercadoPadronizado !== undefined
+        ? String(req.body.nomeMercadoPadronizado).trim()
+        : null;
+      const itensAtualizados = Array.isArray(req.body?.itens) ? req.body.itens : [];
+
+      const result = await db.transaction(async (tx) => {
+        const nota = await tx.get(
+          'SELECT * FROM notas_fiscais WHERE id = ?',
+          [id]
+        );
+        if (!nota) {
+          return { erro: 'Nota fiscal não encontrada.', status: 404 };
+        }
+
+        if (nomeMercadoPadronizado) {
+          await tx.run(
+            `UPDATE supermercados
+             SET nome_exibicao = ?, atualizado_em = datetime('now')
+             WHERE id = ?`,
+            [nomeMercadoPadronizado, nota.supermercado_id]
+          );
+          await tx.run(
+            'UPDATE historico_precos SET supermercado_nome_momento = ? WHERE supermercado_id = ?',
+            [nomeMercadoPadronizado, nota.supermercado_id]
+          );
+        }
+
+        for (const it of itensAtualizados) {
+          const itemId = Number(it.itemId);
+          const produtoId = Number(it.produtoId);
+          if (!Number.isInteger(itemId) || !Number.isInteger(produtoId)) continue;
+
+          const itemAtual = await tx.get(
+            'SELECT * FROM itens_nota_fiscal WHERE id = ? AND nota_fiscal_id = ?',
+            [itemId, id]
+          );
+          if (!itemAtual) continue;
+
+          const prod = await tx.get('SELECT * FROM produtos WHERE id = ?', [produtoId]);
+          if (!prod) {
+            return { erro: `Produto ID ${produtoId} não encontrado.`, status: 400 };
+          }
+
+          if (itemAtual.produto_id !== produtoId) {
+            await tx.run('UPDATE itens_nota_fiscal SET produto_id = ? WHERE id = ?', [produtoId, itemId]);
+            await tx.run(
+              'UPDATE historico_precos SET produto_id = ?, produto_nome_momento = ? WHERE item_nota_id = ?',
+              [produtoId, prod.nome_padronizado, itemId]
+            );
+            const descNorm = normalizeProductText(itemAtual.descricao_original);
+            if (descNorm) {
+              await tx.run(
+                `INSERT OR IGNORE INTO produtos_descricoes_alternativas (
+                  produto_id, descricao_original, descricao_normalizada, supermercado_id
+                ) VALUES (?, ?, ?, ?)`,
+                [produtoId, itemAtual.descricao_original, descNorm, nota.supermercado_id]
+              );
+            }
+          }
+        }
+
+        return { sucesso: true };
+      });
+
+      if (result.erro) {
+        return res.status(result.status).json({ erro: result.erro });
+      }
+
+      return res.json({ sucesso: true, mensagem: 'Nota fiscal atualizada com sucesso.' });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  // Exclui uma nota fiscal inteira (itens e histórico de preços dessa nota)
+  router.delete('/:id', async (req, res, next) => {
+    try {
+      const db = await getDb();
+      const id = Number(req.params.id);
+      if (!Number.isInteger(id)) {
+        return res.status(400).json({ erro: 'ID de nota fiscal inválido.' });
+      }
+
+      const result = await db.transaction(async (tx) => {
+        const nota = await tx.get('SELECT id FROM notas_fiscais WHERE id = ?', [id]);
+        if (!nota) {
+          return { erro: 'Nota fiscal não encontrada.', status: 404 };
+        }
+
+        await tx.run('DELETE FROM historico_precos WHERE nota_fiscal_id = ?', [id]);
+        await tx.run('DELETE FROM itens_nota_fiscal WHERE nota_fiscal_id = ?', [id]);
+        await tx.run('DELETE FROM notas_fiscais WHERE id = ?', [id]);
+
+        return { sucesso: true };
+      });
+
+      if (result.erro) {
+        return res.status(result.status).json({ erro: result.erro });
+      }
+
+      return res.json({ sucesso: true, mensagem: 'Nota fiscal excluída com sucesso.' });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  return router;
+}

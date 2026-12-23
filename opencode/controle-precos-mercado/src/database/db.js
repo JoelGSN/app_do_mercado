@@ -1,0 +1,139 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { createClient } from '@libsql/client';
+import { config } from '../config/env.js';
+import { MIGRATIONS } from './migrations.js';
+
+/**
+ * Cria uma abstração assíncrona unificada sobre node:sqlite (local) ou @libsql/client (Turso/Vercel).
+ */
+export async function createDatabase(options = {}) {
+  const tursoUrl = (options.tursoUrl ?? config.tursoUrl ?? '').replace(/\s+/g, '').trim();
+  const tursoAuthToken = (options.tursoAuthToken ?? config.tursoAuthToken ?? '').replace(/\s+/g, '').trim();
+  const dbPath = options.dbPath ?? config.dbPath;
+
+  let dbAdapter;
+
+  if (tursoUrl) {
+    const client = createClient({
+      url: tursoUrl,
+      authToken: tursoAuthToken || undefined,
+    });
+
+    const wrapExecutor = (execTarget) => ({
+      async all(sql, params = []) {
+        const res = await execTarget.execute({ sql, args: params });
+        return res.rows.map((r) => ({ ...r }));
+      },
+      async get(sql, params = []) {
+        const res = await execTarget.execute({ sql, args: params });
+        return res.rows[0] ? { ...res.rows[0] } : undefined;
+      },
+      async run(sql, params = []) {
+        const res = await execTarget.execute({ sql, args: params });
+        return {
+          changes: Number(res.rowsAffected || 0),
+          lastInsertRowid: res.lastInsertRowid !== undefined ? Number(res.lastInsertRowid) : undefined,
+        };
+      },
+    });
+
+    const base = wrapExecutor(client);
+
+    dbAdapter = {
+      driver: 'libsql',
+      ...base,
+      async transaction(fn) {
+        const tx = await client.transaction('write');
+        try {
+          const txWrapper = wrapExecutor(tx);
+          const result = await fn(txWrapper);
+          await tx.commit();
+          return result;
+        } catch (err) {
+          await tx.rollback();
+          throw err;
+        }
+      },
+      async checkIntegrity() {
+        const row = await base.get('SELECT 1 AS ok');
+        return row?.ok === 1;
+      },
+      async close() {
+        client.close();
+      },
+    };
+  } else {
+    if (dbPath !== ':memory:') {
+      fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+    }
+    const sqlite = new DatabaseSync(dbPath);
+    sqlite.exec('PRAGMA foreign_keys = ON;');
+    if (dbPath !== ':memory:') {
+      sqlite.exec('PRAGMA journal_mode = WAL;');
+    }
+
+    const executor = {
+      async all(sql, params = []) {
+        const stmt = sqlite.prepare(sql);
+        return stmt.all(...params);
+      },
+      async get(sql, params = []) {
+        const stmt = sqlite.prepare(sql);
+        return stmt.get(...params);
+      },
+      async run(sql, params = []) {
+        const stmt = sqlite.prepare(sql);
+        const info = stmt.run(...params);
+        return {
+          changes: Number(info.changes || 0),
+          lastInsertRowid: info.lastInsertRowid !== undefined ? Number(info.lastInsertRowid) : undefined,
+        };
+      },
+    };
+
+    dbAdapter = {
+      driver: 'node:sqlite',
+      dbPath,
+      ...executor,
+      async transaction(fn) {
+        sqlite.exec('BEGIN IMMEDIATE;');
+        try {
+          const result = await fn(executor);
+          sqlite.exec('COMMIT;');
+          return result;
+        } catch (err) {
+          try {
+            sqlite.exec('ROLLBACK;');
+          } catch {
+            // ignora erro secundário de rollback
+          }
+          throw err;
+        }
+      },
+      async checkIntegrity() {
+        const row = sqlite.prepare('PRAGMA integrity_check;').get();
+        return row?.integrity_check === 'ok';
+      },
+      async close() {
+        sqlite.close();
+      },
+    };
+  }
+
+  for (const ddl of MIGRATIONS) {
+    await dbAdapter.run(ddl);
+  }
+
+  return dbAdapter;
+}
+
+let sharedDbPromise = null;
+
+export function getDb() {
+  if (!sharedDbPromise) {
+    sharedDbPromise = createDatabase();
+  }
+  return sharedDbPromise;
+}
