@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createClient } from '@libsql/client/web';
 import { config } from '../config/env.js';
-import { MIGRATIONS } from './migrations.js';
+import { INCREMENTAL_MIGRATIONS, MIGRATIONS } from './migrations.js';
 
 /**
  * Cria uma abstração assíncrona unificada sobre node:sqlite (local) ou @libsql/client (Turso/Vercel).
@@ -124,6 +124,17 @@ export async function createDatabase(options = {}) {
 
   for (const ddl of MIGRATIONS) {
     await dbAdapter.run(ddl);
+  }
+
+  for (const alterSql of INCREMENTAL_MIGRATIONS) {
+    try {
+      await dbAdapter.run(alterSql);
+    } catch (err) {
+      // Ignora erro caso a coluna já exista em bancos previamente criados
+      if (!/duplicate column/i.test(String(err?.message || ''))) {
+        throw err;
+      }
+    }
   }
 
   return dbAdapter;

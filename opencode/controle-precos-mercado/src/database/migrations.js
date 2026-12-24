@@ -102,6 +102,8 @@ export const MIGRATIONS = [
   `CREATE TABLE IF NOT EXISTS listas_compras (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     nome TEXT NOT NULL,
+    finalizada INTEGER NOT NULL DEFAULT 0,
+    criado_por_nome TEXT,
     criado_em TEXT NOT NULL DEFAULT (datetime('now')),
     atualizado_em TEXT NOT NULL DEFAULT (datetime('now'))
   )`,
@@ -112,8 +114,15 @@ export const MIGRATIONS = [
     produto_id INTEGER NOT NULL REFERENCES produtos(id),
     quantidade_desejada TEXT,
     pegou INTEGER NOT NULL DEFAULT 0,
+    adicionado_por_nome TEXT,
     criado_em TEXT NOT NULL DEFAULT (datetime('now'))
   )`,
 
   `CREATE INDEX IF NOT EXISTS idx_listas_itens_lista ON listas_compras_itens(lista_id)`,
+];
+
+export const INCREMENTAL_MIGRATIONS = [
+  `ALTER TABLE listas_compras ADD COLUMN finalizada INTEGER NOT NULL DEFAULT 0`,
+  `ALTER TABLE listas_compras ADD COLUMN criado_por_nome TEXT`,
+  `ALTER TABLE listas_compras_itens ADD COLUMN adicionado_por_nome TEXT`,
 ];

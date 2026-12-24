@@ -621,8 +621,34 @@ test('3. Histórico, correção manual, duplicidade, rollback e persistência p�
     const { listas: todasListas } = await resListas.json();
     assert.equal(todasListas[0].total_itens, 2);
     assert.equal(todasListas[0].total_pegos, 1);
+    assert.equal(todasListas[0].criado_por_nome, 'Admin Inicial');
+    assert.equal(itemExistenteData.item.adicionado_por_nome, 'Admin Inicial');
 
-    // Desmarca todas e exclui lista
+    // Finaliza a lista original
+    const resFinLista = await authFetch(`${srv.baseUrl}/api/listas/${listaCompras.id}/status`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ finalizada: true }),
+    });
+    assert.equal(resFinLista.status, 200);
+    const finData = await resFinLista.json();
+    assert.equal(finData.lista.finalizada, 1);
+
+    // Copia a lista para o mês seguinte (deve vir em aberto e com todas as flags desmarcadas)
+    const resCopiaLista = await authFetch(`${srv.baseUrl}/api/listas/${listaCompras.id}/copiar`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ nome: 'Compras Fevereiro' }),
+    });
+    assert.equal(resCopiaLista.status, 201);
+    const copiaData = await resCopiaLista.json();
+    assert.equal(copiaData.lista.nome, 'Compras Fevereiro');
+    assert.equal(copiaData.lista.finalizada, 0);
+    assert.equal(copiaData.lista.total_itens, 2);
+    assert.equal(copiaData.lista.total_pegos, 0);
+    assert.equal(copiaData.lista.criado_por_nome, 'Admin Inicial');
+
+    // Desmarca todas e exclui as listas
     const resDesmarcar = await authFetch(`${srv.baseUrl}/api/listas/${listaCompras.id}/desmarcar-todas`, {
       method: 'POST',
     });
@@ -632,6 +658,11 @@ test('3. Histórico, correção manual, duplicidade, rollback e persistência p�
       method: 'DELETE',
     });
     assert.equal(resDelLista.status, 200);
+
+    const resDelCopia = await authFetch(`${srv.baseUrl}/api/listas/${copiaData.lista.id}`, {
+      method: 'DELETE',
+    });
+    assert.equal(resDelCopia.status, 200);
   } finally {
     await srv.close().catch(() => {});
     await db.close().catch(() => {});

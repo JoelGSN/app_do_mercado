@@ -261,48 +261,111 @@ async function loadDashboard() {
 
 // ==================== LISTA DE COMPRAS ====================
 let listaAbertaId = null;
+let listaAbertaObj = null;
+
+function renderListaCards(listas, containerId, emptyMsg) {
+  const box = document.getElementById(containerId);
+  if (!listas.length) {
+    box.innerHTML = `<p class="help-text">${escapeHtml(emptyMsg)}</p>`;
+    return;
+  }
+
+  box.innerHTML = listas.map((l) => `
+    <article class="hist-card">
+      <div>
+        <h4>
+          ${escapeHtml(l.nome)}
+          <span class="badge ${l.finalizada ? 'badge-success' : 'badge-warning'}">
+            ${l.finalizada ? 'Finalizada' : 'Em aberto'}
+          </span>
+        </h4>
+        <p class="help-text" style="margin-bottom: 0.2rem;">
+          Criada por: <strong>${escapeHtml(l.criado_por_nome || 'Não informado')}</strong>
+        </p>
+        <p class="help-text">${Number(l.total_pegos || 0)} de ${Number(l.total_itens || 0)} item(ns) pego(s)</p>
+      </div>
+      <div class="filter-actions" style="flex-wrap: wrap;">
+        <button class="btn btn-primary btn-sm btn-abrir-lista" data-id="${l.id}" type="button">Abrir</button>
+        <button class="btn btn-secondary btn-sm btn-copiar-lista" data-id="${l.id}" data-nome="${escapeHtml(l.nome)}" type="button">Copiar</button>
+        <button class="btn ${l.finalizada ? 'btn-secondary' : 'btn-success'} btn-sm btn-status-lista" data-id="${l.id}" data-fin="${l.finalizada ? 0 : 1}" type="button">
+          ${l.finalizada ? 'Reabrir' : 'Finalizar'}
+        </button>
+        <button class="btn btn-danger btn-sm btn-excluir-lista" data-id="${l.id}" data-nome="${escapeHtml(l.nome)}" type="button">Excluir</button>
+      </div>
+    </article>
+  `).join('');
+
+  box.querySelectorAll('.btn-abrir-lista').forEach((btn) => {
+    btn.addEventListener('click', () => abrirListaCompras(Number(btn.dataset.id)));
+  });
+  box.querySelectorAll('.btn-copiar-lista').forEach((btn) => {
+    btn.addEventListener('click', () => copiarListaPorId(Number(btn.dataset.id), btn.dataset.nome));
+  });
+  box.querySelectorAll('.btn-status-lista').forEach((btn) => {
+    btn.addEventListener('click', () => alterarStatusLista(Number(btn.dataset.id), btn.dataset.fin === '1', false));
+  });
+  box.querySelectorAll('.btn-excluir-lista').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      if (!window.confirm(`Deseja excluir a lista "${btn.dataset.nome}"?`)) return;
+      try {
+        await apiFetch(`/api/listas/${btn.dataset.id}`, { method: 'DELETE' });
+        showAlert('Lista excluída com sucesso!', 'success');
+        loadListasCompras();
+      } catch (err) {
+        showAlert(err.message, 'error');
+      }
+    });
+  });
+}
+
+async function copiarListaPorId(listaId, nomeAtual) {
+  const sugestao = `${nomeAtual} (Cópia)`;
+  const novoNome = window.prompt('Nome da nova lista copiada:', sugestao);
+  if (novoNome === null) return;
+  try {
+    const res = await apiFetch(`/api/listas/${listaId}/copiar`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ nome: novoNome.trim() || sugestao }),
+    });
+    showAlert('Lista copiada com todas as flags desmarcadas!', 'success');
+    abrirListaCompras(res.lista.id);
+  } catch (err) {
+    showAlert(err.message, 'error');
+  }
+}
+
+async function alterarStatusLista(listaId, finalizada, manterAberta = true) {
+  try {
+    await apiFetch(`/api/listas/${listaId}/status`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ finalizada }),
+    });
+    showAlert(finalizada ? 'Lista marcada como finalizada!' : 'Lista reaberta!', 'success');
+    if (manterAberta && listaAbertaId === listaId) {
+      abrirListaCompras(listaId);
+    } else {
+      loadListasCompras();
+    }
+  } catch (err) {
+    showAlert(err.message, 'error');
+  }
+}
 
 async function loadListasCompras() {
   document.getElementById('listas-overview').classList.remove('hidden');
   document.getElementById('lista-detalhe-card').classList.add('hidden');
   listaAbertaId = null;
+  listaAbertaObj = null;
 
   try {
     const data = await apiFetch('/api/listas');
-    const box = document.getElementById('listas-cards');
-    if (!data.listas.length) {
-      box.innerHTML = '<p class="help-text">Nenhuma lista criada ainda. Crie sua primeira lista acima!</p>';
-      return;
-    }
+    const abertas = (data.listas || []).filter((l) => !l.finalizada);
+    const finalizadas = (data.listas || []).filter((l) => l.finalizada);
 
-    box.innerHTML = data.listas.map((l) => `
-      <article class="hist-card">
-        <div>
-          <h4>${escapeHtml(l.nome)}</h4>
-          <p class="help-text">${Number(l.total_pegos || 0)} de ${Number(l.total_itens || 0)} item(ns) pego(s)</p>
-        </div>
-        <div class="filter-actions">
-          <button class="btn btn-primary btn-sm btn-abrir-lista" data-id="${l.id}" type="button">Abrir Lista</button>
-          <button class="btn btn-danger btn-sm btn-excluir-lista" data-id="${l.id}" data-nome="${escapeHtml(l.nome)}" type="button">Excluir</button>
-        </div>
-      </article>
-    `).join('');
-
-    box.querySelectorAll('.btn-abrir-lista').forEach((btn) => {
-      btn.addEventListener('click', () => abrirListaCompras(Number(btn.dataset.id)));
-    });
-    box.querySelectorAll('.btn-excluir-lista').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        if (!window.confirm(`Deseja excluir a lista "${btn.dataset.nome}"?`)) return;
-        try {
-          await apiFetch(`/api/listas/${btn.dataset.id}`, { method: 'DELETE' });
-          showAlert('Lista excluída com sucesso!', 'success');
-          loadListasCompras();
-        } catch (err) {
-          showAlert(err.message, 'error');
-        }
-      });
-    });
+    renderListaCards(abertas, 'listas-abertas-cards', 'Nenhuma lista em aberto. Crie uma nova lista acima!');
+    renderListaCards(finalizadas, 'listas-finalizadas-cards', 'Nenhuma lista finalizada ainda.');
   } catch (err) {
     showAlert(err.message, 'error');
   }
@@ -352,10 +415,18 @@ async function abrirListaCompras(listaId) {
     ]);
     state.produtos = prodResp.produtos;
     listaAbertaId = listaId;
+    listaAbertaObj = listaResp.lista;
 
     document.getElementById('listas-overview').classList.add('hidden');
     document.getElementById('lista-detalhe-card').classList.remove('hidden');
     document.getElementById('lista-detalhe-nome').textContent = listaResp.lista.nome;
+    document.getElementById('lista-detalhe-meta').textContent =
+      `Criada por: ${listaResp.lista.criado_por_nome || 'Não informado'} — Situação: ${listaResp.lista.finalizada ? 'Finalizada' : 'Em aberto'}`;
+
+    const btnFin = document.getElementById('btn-toggle-finalizar-lista');
+    btnFin.textContent = listaResp.lista.finalizada ? 'Reabrir lista' : 'Finalizar lista';
+    btnFin.className = `btn ${listaResp.lista.finalizada ? 'btn-secondary' : 'btn-success'} btn-sm`;
+
     document.getElementById('input-filtro-prod-lista').value = '';
     renderSelectProdutosLista('');
     renderChecklistItens(listaResp.itens);
@@ -404,6 +475,7 @@ function renderChecklistItens(itens) {
           <div class="checklist-title">
             <span class="checklist-title-text">${escapeHtml(it.nome_padronizado)}</span>
             ${it.quantidade_desejada ? `<span class="badge badge-neutral">Qtd: ${escapeHtml(it.quantidade_desejada)}</span>` : ''}
+            <small class="help-text">Adicionado por: <strong>${escapeHtml(it.adicionado_por_nome || 'Não informado')}</strong></small>
           </div>
           ${precosHtml}
         </div>
@@ -482,6 +554,18 @@ document.getElementById('btn-cadastrar-prod-lista').addEventListener('click', ()
       showAlert(err.message, 'error');
     }
   });
+});
+
+document.getElementById('btn-copiar-lista-aberta').addEventListener('click', () => {
+  if (listaAbertaId && listaAbertaObj) {
+    copiarListaPorId(listaAbertaId, listaAbertaObj.nome);
+  }
+});
+
+document.getElementById('btn-toggle-finalizar-lista').addEventListener('click', () => {
+  if (listaAbertaId && listaAbertaObj) {
+    alterarStatusLista(listaAbertaId, !listaAbertaObj.finalizada, true);
+  }
 });
 
 document.getElementById('btn-desmarcar-lista').addEventListener('click', async () => {

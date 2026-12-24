@@ -34,12 +34,14 @@ export function createListasRouter(getDb) {
         `SELECT
           lc.id,
           lc.nome,
+          lc.finalizada,
+          lc.criado_por_nome,
           lc.criado_em,
           lc.atualizado_em,
           (SELECT COUNT(*) FROM listas_compras_itens lci WHERE lci.lista_id = lc.id) AS total_itens,
           (SELECT COUNT(*) FROM listas_compras_itens lci WHERE lci.lista_id = lc.id AND lci.pegou = 1) AS total_pegos
         FROM listas_compras lc
-        ORDER BY lc.atualizado_em DESC, lc.id DESC`
+        ORDER BY lc.finalizada ASC, lc.atualizado_em DESC, lc.id DESC`
       );
       res.json({ listas });
     } catch (err) {
@@ -52,13 +54,14 @@ export function createListasRouter(getDb) {
     try {
       const db = await getDb();
       const nome = String(req.body?.nome || '').trim();
+      const criadoPorNome = req.usuario?.nome || null;
       if (!nome) {
         return res.status(400).json({ erro: 'O nome da lista de compras é obrigatório.' });
       }
 
       const info = await db.run(
-        'INSERT INTO listas_compras (nome) VALUES (?)',
-        [nome]
+        'INSERT INTO listas_compras (nome, finalizada, criado_por_nome) VALUES (?, 0, ?)',
+        [nome, criadoPorNome]
       );
       const criada = await db.get('SELECT * FROM listas_compras WHERE id = ?', [info.lastInsertRowid]);
       return res.status(201).json({
@@ -90,6 +93,7 @@ export function createListasRouter(getDb) {
           lci.produto_id,
           lci.quantidade_desejada,
           lci.pegou,
+          lci.adicionado_por_nome,
           p.nome_padronizado,
           p.marca,
           p.peso_volume,
@@ -227,15 +231,16 @@ export function createListasRouter(getDb) {
         return res.status(400).json({ erro: 'Selecione um produto cadastrado ou informe os dados do novo produto.' });
       }
 
+      const adicionadoPorNome = req.usuario?.nome || null;
       const infoItem = await db.run(
-        'INSERT INTO listas_compras_itens (lista_id, produto_id, quantidade_desejada, pegou) VALUES (?, ?, ?, 0)',
-        [listaId, produtoId, quantidadeDesejada]
+        'INSERT INTO listas_compras_itens (lista_id, produto_id, quantidade_desejada, pegou, adicionado_por_nome) VALUES (?, ?, ?, 0, ?)',
+        [listaId, produtoId, quantidadeDesejada, adicionadoPorNome]
       );
       await db.run('UPDATE listas_compras SET atualizado_em = datetime(\'now\') WHERE id = ?', [listaId]);
 
       const item = await db.get(
         `SELECT
-          lci.id, lci.lista_id, lci.produto_id, lci.quantidade_desejada, lci.pegou,
+          lci.id, lci.lista_id, lci.produto_id, lci.quantidade_desejada, lci.pegou, lci.adicionado_por_nome,
           p.nome_padronizado, p.marca, p.peso_volume, p.unidade_referencia
          FROM listas_compras_itens lci
          JOIN produtos p ON p.id = lci.produto_id
@@ -313,6 +318,81 @@ export function createListasRouter(getDb) {
         return res.status(404).json({ erro: 'Item não encontrado na lista.' });
       }
       return res.json({ sucesso: true });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  // Copia uma lista existente com todas as flags desmarcadas (para reutilizar no mês seguinte)
+  router.post('/:id/copiar', async (req, res, next) => {
+    try {
+      const db = await getDb();
+      const origemId = Number(req.params.id);
+      if (!Number.isInteger(origemId)) {
+        return res.status(400).json({ erro: 'ID de lista inválido.' });
+      }
+
+      const criadoPorNome = req.usuario?.nome || null;
+      const nomeCustom = String(req.body?.nome || '').trim();
+
+      const result = await db.transaction(async (tx) => {
+        const origem = await tx.get('SELECT * FROM listas_compras WHERE id = ?', [origemId]);
+        if (!origem) return { erro: 'Lista original não encontrada.', status: 404 };
+
+        const novoNome = nomeCustom || `${origem.nome} (Cópia)`;
+        const infoLista = await tx.run(
+          'INSERT INTO listas_compras (nome, finalizada, criado_por_nome) VALUES (?, 0, ?)',
+          [novoNome, criadoPorNome]
+        );
+        const novaListaId = infoLista.lastInsertRowid;
+
+        const itensOrigem = await tx.all(
+          'SELECT produto_id, quantidade_desejada FROM listas_compras_itens WHERE lista_id = ? ORDER BY id ASC',
+          [origemId]
+        );
+
+        for (const it of itensOrigem) {
+          await tx.run(
+            'INSERT INTO listas_compras_itens (lista_id, produto_id, quantidade_desejada, pegou, adicionado_por_nome) VALUES (?, ?, ?, 0, ?)',
+            [novaListaId, it.produto_id, it.quantidade_desejada, criadoPorNome]
+          );
+        }
+
+        const novaLista = await tx.get('SELECT * FROM listas_compras WHERE id = ?', [novaListaId]);
+        return {
+          lista: { ...novaLista, total_itens: itensOrigem.length, total_pegos: 0 },
+        };
+      });
+
+      if (result.erro) {
+        return res.status(result.status).json({ erro: result.erro });
+      }
+      return res.status(201).json(result);
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  // Finaliza ou reabre uma lista de compras
+  router.patch('/:id/status', async (req, res, next) => {
+    try {
+      const db = await getDb();
+      const id = Number(req.params.id);
+      if (!Number.isInteger(id)) {
+        return res.status(400).json({ erro: 'ID de lista inválido.' });
+      }
+
+      const finalizada = req.body?.finalizada ? 1 : 0;
+      const info = await db.run(
+        `UPDATE listas_compras SET finalizada = ?, atualizado_em = datetime('now') WHERE id = ?`,
+        [finalizada, id]
+      );
+      if (info.changes === 0) {
+        return res.status(404).json({ erro: 'Lista de compras não encontrada.' });
+      }
+
+      const lista = await db.get('SELECT * FROM listas_compras WHERE id = ?', [id]);
+      return res.json({ lista });
     } catch (err) {
       return next(err);
     }

@@ -181,16 +181,28 @@
           <input id="input-nome-nova-lista" type="text" required placeholder="Nome da nova lista (ex: Compras do Mês, Churrasco)..." />
           <button class="btn btn-primary" type="submit">+ Criar Lista</button>
         </form>
-        <div id="listas-cards" class="historico-lista"></div>
+
+        <div class="subcard" style="margin-top: 0.5rem;">
+          <h3>Listas em aberto (a utilizar)</h3>
+          <div id="listas-abertas-cards" class="historico-lista"></div>
+        </div>
+
+        <div class="subcard">
+          <h3>Listas finalizadas</h3>
+          <div id="listas-finalizadas-cards" class="historico-lista"></div>
+        </div>
       </div>
 
       <div id="lista-detalhe-card" class="card hidden">
         <div class="section-header">
           <div>
             <h3 id="lista-detalhe-nome">Lista</h3>
+            <p id="lista-detalhe-meta" class="help-text" style="margin-bottom: 0.15rem;"></p>
             <p id="lista-detalhe-progresso" class="help-text"></p>
           </div>
-          <div class="filter-actions">
+          <div class="filter-actions" style="flex-wrap: wrap;">
+            <button id="btn-copiar-lista-aberta" class="btn btn-secondary btn-sm" type="button">Copiar lista</button>
+            <button id="btn-toggle-finalizar-lista" class="btn btn-success btn-sm" type="button">Finalizar lista</button>
             <button id="btn-desmarcar-lista" class="btn btn-secondary btn-sm" type="button">Desmarcar flags</button>
             <button id="btn-voltar-listas" class="btn btn-secondary btn-sm" type="button">Voltar</button>
           </div>
