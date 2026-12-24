@@ -28,6 +28,7 @@
     </div>
     <nav id="main-nav" class="nav" aria-label="Menu principal">
       <button class="nav-btn active" data-view="dashboard" type="button">Dashboard</button>
+      <button class="nav-btn" data-view="listas" type="button">Lista de Compras</button>
       <button class="nav-btn" data-view="importar" type="button">Importar Nota Fiscal</button>
       <button class="nav-btn" data-view="notas" type="button">Notas Importadas</button>
       <button class="nav-btn" data-view="historico" type="button">Histórico de Produtos</button>
@@ -166,6 +167,48 @@
             </tbody>
           </table>
         </div>
+      </div>
+    </section>
+
+    <!-- 1B. LISTA DE COMPRAS -->
+    <section id="view-listas" class="view">
+      <div class="section-header">
+        <h2>Lista de Compras</h2>
+      </div>
+
+      <div id="listas-overview" class="card">
+        <form id="form-nova-lista" class="search-bar">
+          <input id="input-nome-nova-lista" type="text" required placeholder="Nome da nova lista (ex: Compras do Mês, Churrasco)..." />
+          <button class="btn btn-primary" type="submit">+ Criar Lista</button>
+        </form>
+        <div id="listas-cards" class="historico-lista"></div>
+      </div>
+
+      <div id="lista-detalhe-card" class="card hidden">
+        <div class="section-header">
+          <div>
+            <h3 id="lista-detalhe-nome">Lista</h3>
+            <p id="lista-detalhe-progresso" class="help-text"></p>
+          </div>
+          <div class="filter-actions">
+            <button id="btn-desmarcar-lista" class="btn btn-secondary btn-sm" type="button">Desmarcar flags</button>
+            <button id="btn-voltar-listas" class="btn btn-secondary btn-sm" type="button">Voltar</button>
+          </div>
+        </div>
+
+        <form id="form-add-item-lista" class="lista-add-form">
+          <div class="lista-add-prod-wrap">
+            <input id="input-filtro-prod-lista" type="search" placeholder="Filtrar produto cadastrado..." />
+            <select id="select-prod-lista" required>
+              <option value="">-- Selecione um produto cadastrado --</option>
+            </select>
+          </div>
+          <input id="input-qtd-lista" type="text" placeholder="Qtd (opcional, ex: 2)" />
+          <button class="btn btn-primary" type="submit">+ Adicionar</button>
+          <button id="btn-cadastrar-prod-lista" class="btn btn-secondary" type="button">+ Cadastrar novo produto</button>
+        </form>
+
+        <div id="lista-itens-checklist" class="checklist-container"></div>
       </div>
     </section>
 

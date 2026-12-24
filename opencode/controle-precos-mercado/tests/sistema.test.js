@@ -568,6 +568,70 @@ test('3. Histórico, correção manual, duplicidade, rollback e persistência p�
     const dashFiltro = await resDashFiltro.json();
     assert.equal(dashFiltro.ultimasCompras.length, 1);
     assert.equal(dashFiltro.ultimasCompras[0].nota_numero, '3');
+
+    // Testa Lista de Compras: criar lista, adicionar item existente com histórico, cadastrar novo produto e usar flags
+    const resNovaLista = await authFetch(`${srv.baseUrl}/api/listas`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ nome: 'Compras do Mês' }),
+    });
+    assert.equal(resNovaLista.status, 201);
+    const { lista: listaCompras } = await resNovaLista.json();
+
+    const resItemExistente = await authFetch(`${srv.baseUrl}/api/listas/${listaCompras.id}/itens`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ produtoId: arroz.id, quantidadeDesejada: '6' }),
+    });
+    assert.equal(resItemExistente.status, 201);
+    const itemExistenteData = await resItemExistente.json();
+    assert.ok(itemExistenteData.item.ultimosPrecos.length >= 1);
+
+    const resItemNovoProd = await authFetch(`${srv.baseUrl}/api/listas/${listaCompras.id}/itens`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        novoProduto: { nomePadronizado: 'SABAO EM PO 2KG', unidadeReferencia: 'CX' },
+        quantidadeDesejada: '1',
+      }),
+    });
+    assert.equal(resItemNovoProd.status, 201);
+    const itemNovoData = await resItemNovoProd.json();
+    assert.equal(itemNovoData.produtoCriado.nome_padronizado, 'SABAO EM PO 2KG');
+
+    // Verifica que o produto novo ficou disponível no cadastro de produtos para futuras notas
+    const prodNoCadastro = await db.get(
+      'SELECT id FROM produtos WHERE nome_padronizado = ?',
+      ['SABAO EM PO 2KG']
+    );
+    assert.ok(prodNoCadastro);
+
+    // Marca flag "pegou" no item e verifica progresso
+    const resFlag = await authFetch(
+      `${srv.baseUrl}/api/listas/${listaCompras.id}/itens/${itemExistenteData.item.id}/flag`,
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pegou: true }),
+      }
+    );
+    assert.equal(resFlag.status, 200);
+
+    const resListas = await authFetch(`${srv.baseUrl}/api/listas`);
+    const { listas: todasListas } = await resListas.json();
+    assert.equal(todasListas[0].total_itens, 2);
+    assert.equal(todasListas[0].total_pegos, 1);
+
+    // Desmarca todas e exclui lista
+    const resDesmarcar = await authFetch(`${srv.baseUrl}/api/listas/${listaCompras.id}/desmarcar-todas`, {
+      method: 'POST',
+    });
+    assert.equal(resDesmarcar.status, 200);
+
+    const resDelLista = await authFetch(`${srv.baseUrl}/api/listas/${listaCompras.id}`, {
+      method: 'DELETE',
+    });
+    assert.equal(resDelLista.status, 200);
   } finally {
     await srv.close().catch(() => {});
     await db.close().catch(() => {});

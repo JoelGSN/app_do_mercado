@@ -165,6 +165,7 @@ function switchView(viewName) {
   document.getElementById('main-nav').classList.remove('open');
 
   if (viewName === 'dashboard') loadDashboard();
+  if (viewName === 'listas') loadListasCompras();
   if (viewName === 'notas') loadNotasImportadas();
   if (viewName === 'historico') loadHistoricoLista();
   if (viewName === 'produtos') loadProdutos();
@@ -257,6 +258,245 @@ async function loadDashboard() {
     showAlert(err.message, 'error');
   }
 }
+
+// ==================== LISTA DE COMPRAS ====================
+let listaAbertaId = null;
+
+async function loadListasCompras() {
+  document.getElementById('listas-overview').classList.remove('hidden');
+  document.getElementById('lista-detalhe-card').classList.add('hidden');
+  listaAbertaId = null;
+
+  try {
+    const data = await apiFetch('/api/listas');
+    const box = document.getElementById('listas-cards');
+    if (!data.listas.length) {
+      box.innerHTML = '<p class="help-text">Nenhuma lista criada ainda. Crie sua primeira lista acima!</p>';
+      return;
+    }
+
+    box.innerHTML = data.listas.map((l) => `
+      <article class="hist-card">
+        <div>
+          <h4>${escapeHtml(l.nome)}</h4>
+          <p class="help-text">${Number(l.total_pegos || 0)} de ${Number(l.total_itens || 0)} item(ns) pego(s)</p>
+        </div>
+        <div class="filter-actions">
+          <button class="btn btn-primary btn-sm btn-abrir-lista" data-id="${l.id}" type="button">Abrir Lista</button>
+          <button class="btn btn-danger btn-sm btn-excluir-lista" data-id="${l.id}" data-nome="${escapeHtml(l.nome)}" type="button">Excluir</button>
+        </div>
+      </article>
+    `).join('');
+
+    box.querySelectorAll('.btn-abrir-lista').forEach((btn) => {
+      btn.addEventListener('click', () => abrirListaCompras(Number(btn.dataset.id)));
+    });
+    box.querySelectorAll('.btn-excluir-lista').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        if (!window.confirm(`Deseja excluir a lista "${btn.dataset.nome}"?`)) return;
+        try {
+          await apiFetch(`/api/listas/${btn.dataset.id}`, { method: 'DELETE' });
+          showAlert('Lista excluída com sucesso!', 'success');
+          loadListasCompras();
+        } catch (err) {
+          showAlert(err.message, 'error');
+        }
+      });
+    });
+  } catch (err) {
+    showAlert(err.message, 'error');
+  }
+}
+
+document.getElementById('form-nova-lista').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const input = document.getElementById('input-nome-nova-lista');
+  const nome = input.value.trim();
+  if (!nome) return;
+
+  try {
+    const data = await apiFetch('/api/listas', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ nome }),
+    });
+    input.value = '';
+    abrirListaCompras(data.lista.id);
+  } catch (err) {
+    showAlert(err.message, 'error');
+  }
+});
+
+function renderSelectProdutosLista(filtro = '', selectedId = '') {
+  const sel = document.getElementById('select-prod-lista');
+  const termo = filtro.trim().toUpperCase();
+  const filtrados = state.produtos.filter((p) =>
+    !termo || String(p.nome_padronizado).toUpperCase().includes(termo)
+  );
+  sel.innerHTML = '<option value="">-- Selecione um produto cadastrado --</option>' +
+    filtrados.map((p) => {
+      const isSel = String(selectedId) === String(p.id) ? 'selected' : '';
+      return `<option value="${p.id}" ${isSel}>${escapeHtml(p.nome_padronizado)}</option>`;
+    }).join('');
+}
+
+document.getElementById('input-filtro-prod-lista').addEventListener('input', (e) => {
+  renderSelectProdutosLista(e.target.value);
+});
+
+async function abrirListaCompras(listaId) {
+  try {
+    const [listaResp, prodResp] = await Promise.all([
+      apiFetch(`/api/listas/${listaId}`),
+      apiFetch('/api/produtos'),
+    ]);
+    state.produtos = prodResp.produtos;
+    listaAbertaId = listaId;
+
+    document.getElementById('listas-overview').classList.add('hidden');
+    document.getElementById('lista-detalhe-card').classList.remove('hidden');
+    document.getElementById('lista-detalhe-nome').textContent = listaResp.lista.nome;
+    document.getElementById('input-filtro-prod-lista').value = '';
+    renderSelectProdutosLista('');
+    renderChecklistItens(listaResp.itens);
+  } catch (err) {
+    showAlert(err.message, 'error');
+  }
+}
+
+function renderChecklistItens(itens) {
+  const total = itens.length;
+  const pegos = itens.filter((i) => i.pegou).length;
+  document.getElementById('lista-detalhe-progresso').textContent =
+    `${pegos} de ${total} item(ns) marcado(s) como pego(s)`;
+
+  const box = document.getElementById('lista-itens-checklist');
+  if (!itens.length) {
+    box.innerHTML = '<p class="help-text">Lista vazia. Adicione produtos cadastrados ou cadastre um novo produto acima.</p>';
+    return;
+  }
+
+  box.innerHTML = itens.map((it) => {
+    const precosHtml = it.ultimosPrecos && it.ultimosPrecos.length
+      ? `<div class="checklist-precos">
+          <strong>Últimos preços:</strong>
+          <ul>
+            ${it.ultimosPrecos.map((u) => `
+              <li>
+                <span>${escapeHtml(u.data_compra_br)} — ${escapeHtml(u.supermercado_nome)} (NF Nº ${escapeHtml(u.nota_numero || '-')}: ${escapeHtml(u.descricao_original_nota || '')})</span>
+                <strong>${escapeHtml(formatBRL(u.preco_unitario_centavos))}</strong>
+              </li>
+            `).join('')}
+          </ul>
+        </div>`
+      : '<div class="checklist-precos"><small class="help-text">Sem histórico de preço ainda (será preenchido quando importar notas fiscais).</small></div>';
+
+    return `
+      <div class="checklist-item ${it.pegou ? 'pego' : ''}">
+        <input
+          type="checkbox"
+          class="checklist-flag"
+          data-item-id="${it.id}"
+          ${it.pegou ? 'checked' : ''}
+          aria-label="Marcar ${escapeHtml(it.nome_padronizado)} como pego"
+        />
+        <div class="checklist-body">
+          <div class="checklist-title">
+            <span class="checklist-title-text">${escapeHtml(it.nome_padronizado)}</span>
+            ${it.quantidade_desejada ? `<span class="badge badge-neutral">Qtd: ${escapeHtml(it.quantidade_desejada)}</span>` : ''}
+          </div>
+          ${precosHtml}
+        </div>
+        <button class="btn btn-secondary btn-sm btn-rem-item-lista" data-item-id="${it.id}" type="button" title="Remover da lista">✕</button>
+      </div>
+    `;
+  }).join('');
+
+  box.querySelectorAll('.checklist-flag').forEach((chk) => {
+    chk.addEventListener('change', async (e) => {
+      const itemId = Number(e.target.dataset.itemId);
+      const pegou = e.target.checked ? 1 : 0;
+      try {
+        await apiFetch(`/api/listas/${listaAbertaId}/itens/${itemId}/flag`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ pegou }),
+        });
+        abrirListaCompras(listaAbertaId);
+      } catch (err) {
+        showAlert(err.message, 'error');
+      }
+    });
+  });
+
+  box.querySelectorAll('.btn-rem-item-lista').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      try {
+        await apiFetch(`/api/listas/${listaAbertaId}/itens/${btn.dataset.itemId}`, { method: 'DELETE' });
+        abrirListaCompras(listaAbertaId);
+      } catch (err) {
+        showAlert(err.message, 'error');
+      }
+    });
+  });
+}
+
+document.getElementById('form-add-item-lista').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!listaAbertaId) return;
+  const produtoId = Number(document.getElementById('select-prod-lista').value);
+  const quantidadeDesejada = document.getElementById('input-qtd-lista').value.trim();
+
+  if (!produtoId) {
+    showAlert('Selecione um produto cadastrado ou clique em "+ Cadastrar novo produto".', 'error');
+    return;
+  }
+
+  try {
+    await apiFetch(`/api/listas/${listaAbertaId}/itens`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ produtoId, quantidadeDesejada }),
+    });
+    document.getElementById('input-qtd-lista').value = '';
+    abrirListaCompras(listaAbertaId);
+  } catch (err) {
+    showAlert(err.message, 'error');
+  }
+});
+
+document.getElementById('btn-cadastrar-prod-lista').addEventListener('click', () => {
+  if (!listaAbertaId) return;
+  const termo = document.getElementById('input-filtro-prod-lista').value.trim().toUpperCase();
+  const qtd = document.getElementById('input-qtd-lista').value.trim();
+  abrirModalProduto(null, { nomePadronizado: termo, unidadeReferencia: 'UN' }, async (novoProduto) => {
+    try {
+      await apiFetch(`/api/listas/${listaAbertaId}/itens`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ produtoId: novoProduto.id, quantidadeDesejada: qtd }),
+      });
+      document.getElementById('input-qtd-lista').value = '';
+      abrirListaCompras(listaAbertaId);
+    } catch (err) {
+      showAlert(err.message, 'error');
+    }
+  });
+});
+
+document.getElementById('btn-desmarcar-lista').addEventListener('click', async () => {
+  if (!listaAbertaId) return;
+  try {
+    await apiFetch(`/api/listas/${listaAbertaId}/desmarcar-todas`, { method: 'POST' });
+    abrirListaCompras(listaAbertaId);
+  } catch (err) {
+    showAlert(err.message, 'error');
+  }
+});
+
+document.getElementById('btn-voltar-listas').addEventListener('click', () => {
+  loadListasCompras();
+});
 
 // ==================== IMPORTAÇÃO DE NOTA FISCAL ====================
 document.getElementById('form-upload-pdf').addEventListener('submit', async (e) => {

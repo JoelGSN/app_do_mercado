@@ -12,6 +12,7 @@ import { createSupermercadosRouter } from '../routes/supermercadosRoutes.js';
 import { createNotasRouter } from '../routes/notasRoutes.js';
 import { createAuthRouter } from '../routes/authRoutes.js';
 import { createUsuariosRouter } from '../routes/usuariosRoutes.js';
+import { createListasRouter } from '../routes/listasRoutes.js';
 import { getAuthenticatedUser } from '../services/authService.js';
 
 export function createApp(dbProvider = getDb) {
@@ -68,6 +69,7 @@ export function createApp(dbProvider = getDb) {
   app.use('/api/supermercados', requireAuth, createSupermercadosRouter(dbProvider));
   app.use('/api/notas', requireAuth, createNotasRouter(dbProvider));
   app.use('/api/usuarios', requireAuth, createUsuariosRouter(dbProvider));
+  app.use('/api/listas', requireAuth, createListasRouter(dbProvider));
 
   // Arquivos estáticos do frontend (compatível com ambiente local e serverless Vercel)
   app.use(express.static(config.frontendDir));
