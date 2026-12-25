@@ -11,10 +11,10 @@ export class ImportValidationError extends Error {
 
 export async function listarProdutosParaMatch(db) {
   const produtos = await db.all(
-    `SELECT id, nome_padronizado, marca, peso_volume, unidade_referencia, ativo
+    `SELECT id, nome_padronizado, marca, peso_volume, unidade_referencia, secao, ativo
      FROM produtos
      WHERE ativo = 1
-     ORDER BY nome_padronizado ASC`
+     ORDER BY COALESCE(NULLIF(secao, ''), 'ZZZ') ASC, nome_padronizado ASC`
   );
 
   const alternativas = await db.all(

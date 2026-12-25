@@ -14,6 +14,7 @@ export const MIGRATIONS = [
     marca TEXT,
     peso_volume TEXT,
     unidade_referencia TEXT NOT NULL DEFAULT 'UN',
+    secao TEXT,
     ativo INTEGER NOT NULL DEFAULT 1,
     criado_em TEXT NOT NULL DEFAULT (datetime('now')),
     atualizado_em TEXT NOT NULL DEFAULT (datetime('now'))
@@ -125,4 +126,5 @@ export const INCREMENTAL_MIGRATIONS = [
   `ALTER TABLE listas_compras ADD COLUMN finalizada INTEGER NOT NULL DEFAULT 0`,
   `ALTER TABLE listas_compras ADD COLUMN criado_por_nome TEXT`,
   `ALTER TABLE listas_compras_itens ADD COLUMN adicionado_por_nome TEXT`,
+  `ALTER TABLE produtos ADD COLUMN secao TEXT`,
 ];

@@ -320,7 +320,7 @@ test('3. Histórico, correção manual, duplicidade, rollback e persistência p�
     });
     assert.equal(resLogin2.status, 200);
 
-    // Cadastra produto ARROZ BRANCO TIPO 1 5KG
+    // Cadastra produto ARROZ BRANCO TIPO 1 5KG com seção
     const respProd = await authFetch(`${srv.baseUrl}/api/produtos`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -328,10 +328,12 @@ test('3. Histórico, correção manual, duplicidade, rollback e persistência p�
         nomePadronizado: 'ARROZ BRANCO TIPO 1 5KG',
         pesoVolume: '5KG',
         unidadeReferencia: 'PT',
+        secao: 'MERCEARIA',
       }),
     });
     assert.equal(respProd.status, 201);
     const { produto: arroz } = await respProd.json();
+    assert.equal(arroz.secao, 'MERCEARIA');
 
     // Cadastra outro produto para testar correção manual
     const respProd2 = await authFetch(`${srv.baseUrl}/api/produtos`, {

@@ -436,6 +436,7 @@
             <thead>
               <tr>
                 <th>Nome padronizado</th>
+                <th>Seção</th>
                 <th>Marca</th>
                 <th>Peso / Volume</th>
                 <th>Unidade</th>
@@ -566,6 +567,20 @@
         <label>
           Nome padronizado (agrupador) *
           <input id="prod-nome" type="text" required placeholder="Ex: OLEO DE SOJA 900ML" />
+        </label>
+        <label>
+          Seção (agrupamento)
+          <input id="prod-secao" type="text" list="datalist-secoes" placeholder="Ex: LIMPEZA, AÇOUGUE, BEBIDAS, MERCEARIA" />
+          <datalist id="datalist-secoes">
+            <option value="LIMPEZA"></option>
+            <option value="AÇOUGUE"></option>
+            <option value="BEBIDAS"></option>
+            <option value="HORTIFRUTI"></option>
+            <option value="FRIOS E LATICÍNIOS"></option>
+            <option value="MERCEARIA"></option>
+            <option value="PADARIA"></option>
+            <option value="HIGIENE"></option>
+          </datalist>
         </label>
         <label>
           Marca (opcional)

@@ -25,6 +25,7 @@ export function createProdutosRouter(getDb) {
           p.marca,
           p.peso_volume,
           p.unidade_referencia,
+          p.secao,
           p.ativo,
           p.criado_em,
           p.atualizado_em,
@@ -35,7 +36,7 @@ export function createProdutosRouter(getDb) {
       if (!incluirInativos) {
         sql += ' AND p.ativo = 1';
       }
-      sql += ' ORDER BY p.nome_padronizado ASC';
+      sql += ' ORDER BY COALESCE(NULLIF(p.secao, \'\'), \'ZZZ\') ASC, p.nome_padronizado ASC';
 
       const produtos = await db.all(sql);
       const alternativas = await db.all(
@@ -56,6 +57,7 @@ export function createProdutosRouter(getDb) {
       if (qNorm) {
         resultado = resultado.filter((p) => {
           if (normalizeSearch(p.nome_padronizado).includes(qNorm)) return true;
+          if (p.secao && normalizeSearch(p.secao).includes(qNorm)) return true;
           if (p.marca && normalizeSearch(p.marca).includes(qNorm)) return true;
           return p.descricoes_alternativas.some((a) => normalizeSearch(a.descricao_original).includes(qNorm));
         });
@@ -74,6 +76,7 @@ export function createProdutosRouter(getDb) {
       const marca = req.body?.marca ? String(req.body.marca).trim().toUpperCase() : null;
       const pesoVolume = req.body?.pesoVolume ? String(req.body.pesoVolume).trim().toUpperCase() : null;
       const unidadeReferencia = String(req.body?.unidadeReferencia || 'UN').trim().toUpperCase();
+      const secao = req.body?.secao ? String(req.body.secao).trim().toUpperCase() : null;
 
       if (!nomePadronizado) {
         return res.status(400).json({ erro: 'O nome padronizado do produto é obrigatório.' });
@@ -102,9 +105,9 @@ export function createProdutosRouter(getDb) {
       }
 
       const info = await db.run(
-        `INSERT INTO produtos (nome_padronizado, marca, peso_volume, unidade_referencia, ativo)
-         VALUES (?, ?, ?, ?, 1)`,
-        [nomePadronizado, marca, pesoVolume, unidadeReferencia]
+        `INSERT INTO produtos (nome_padronizado, marca, peso_volume, unidade_referencia, secao, ativo)
+         VALUES (?, ?, ?, ?, ?, 1)`,
+        [nomePadronizado, marca, pesoVolume, unidadeReferencia, secao]
       );
 
       const criado = await db.get('SELECT * FROM produtos WHERE id = ?', [info.lastInsertRowid]);
@@ -139,6 +142,9 @@ export function createProdutosRouter(getDb) {
       const unidadeReferencia = req.body?.unidadeReferencia !== undefined
         ? String(req.body.unidadeReferencia).trim().toUpperCase()
         : atual.unidade_referencia;
+      const secao = req.body?.secao !== undefined
+        ? (req.body.secao ? String(req.body.secao).trim().toUpperCase() : null)
+        : atual.secao;
       const ativo = req.body?.ativo !== undefined ? (req.body.ativo ? 1 : 0) : atual.ativo;
 
       if (!nomePadronizado) {
@@ -147,9 +153,9 @@ export function createProdutosRouter(getDb) {
 
       await db.run(
         `UPDATE produtos
-         SET nome_padronizado = ?, marca = ?, peso_volume = ?, unidade_referencia = ?, ativo = ?, atualizado_em = datetime('now')
+         SET nome_padronizado = ?, marca = ?, peso_volume = ?, unidade_referencia = ?, secao = ?, ativo = ?, atualizado_em = datetime('now')
          WHERE id = ?`,
-        [nomePadronizado, marca, pesoVolume, unidadeReferencia, ativo, id]
+        [nomePadronizado, marca, pesoVolume, unidadeReferencia, secao, ativo, id]
       );
 
       const atualizado = await db.get('SELECT * FROM produtos WHERE id = ?', [id]);

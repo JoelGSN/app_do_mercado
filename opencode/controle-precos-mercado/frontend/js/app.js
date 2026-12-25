@@ -29,6 +29,51 @@ function formatCnpj(cnpj) {
   return d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5');
 }
 
+function groupBySecao(produtos) {
+  const map = new Map();
+  for (const p of produtos) {
+    const key = (p.secao && String(p.secao).trim()) ? String(p.secao).trim().toUpperCase() : 'SEM SEÇÃO';
+    if (!map.has(key)) map.set(key, []);
+    map.get(key).push(p);
+  }
+  const entries = Array.from(map.entries()).sort(([a], [b]) => {
+    if (a === 'SEM SEÇÃO') return 1;
+    if (b === 'SEM SEÇÃO') return -1;
+    return a.localeCompare(b, 'pt-BR');
+  });
+  return entries;
+}
+
+function buildGroupedProdutoOptions(produtos, selectedId, excludeIds = null) {
+  const filtrados = excludeIds
+    ? produtos.filter((p) => !excludeIds.has(p.id))
+    : produtos;
+
+  return groupBySecao(filtrados).map(([secao, lista]) => {
+    const opts = lista.map((p) => {
+      const sel = Number(selectedId) === Number(p.id) ? 'selected' : '';
+      return `<option value="${p.id}" ${sel}>${escapeHtml(p.nome_padronizado)}</option>`;
+    }).join('');
+    return `<optgroup label="${escapeHtml(secao)}">${opts}</optgroup>`;
+  }).join('');
+}
+
+function atualizarDatalistSecoes(produtos) {
+  const dl = document.getElementById('datalist-secoes');
+  if (!dl) return;
+  const padrao = ['LIMPEZA', 'AÇOUGUE', 'BEBIDAS', 'HORTIFRUTI', 'FRIOS E LATICÍNIOS', 'MERCEARIA', 'PADARIA', 'HIGIENE'];
+  const todas = new Set(padrao);
+  for (const p of produtos) {
+    if (p.secao && String(p.secao).trim()) {
+      todas.add(String(p.secao).trim().toUpperCase());
+    }
+  }
+  dl.innerHTML = Array.from(todas)
+    .sort((a, b) => a.localeCompare(b, 'pt-BR'))
+    .map((s) => `<option value="${escapeHtml(s)}"></option>`)
+    .join('');
+}
+
 function showAlert(msg, type = 'success') {
   const el = document.getElementById('global-alert');
   el.textContent = msg;
@@ -412,15 +457,15 @@ document.getElementById('form-nova-lista').addEventListener('submit', async (e) 
 
 function renderSelectProdutosLista(filtro = '', selectedId = '') {
   const sel = document.getElementById('select-prod-lista');
-  const termo = filtro.trim().toUpperCase();
-  const filtrados = state.produtos.filter((p) =>
-    !termo || String(p.nome_padronizado).toUpperCase().includes(termo)
-  );
+  const termo = filtro.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim();
+  const filtrados = state.produtos.filter((p) => {
+    if (!termo) return true;
+    const nome = String(p.nome_padronizado || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+    const sec = String(p.secao || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+    return nome.includes(termo) || sec.includes(termo);
+  });
   sel.innerHTML = '<option value="">-- Selecione um produto cadastrado --</option>' +
-    filtrados.map((p) => {
-      const isSel = String(selectedId) === String(p.id) ? 'selected' : '';
-      return `<option value="${p.id}" ${isSel}>${escapeHtml(p.nome_padronizado)}</option>`;
-    }).join('');
+    buildGroupedProdutoOptions(filtrados, selectedId);
 }
 
 document.getElementById('input-filtro-prod-lista').addEventListener('input', (e) => {
@@ -687,7 +732,8 @@ function renderListaMassa(filtro = '') {
   const filtrados = state.produtos.filter((p) => {
     if (!termo) return true;
     const nomeNorm = String(p.nome_padronizado || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-    return nomeNorm.includes(termo);
+    const secNorm = String(p.secao || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    return nomeNorm.includes(termo) || secNorm.includes(termo);
   });
 
   if (!filtrados.length) {
@@ -695,32 +741,35 @@ function renderListaMassa(filtro = '') {
     return;
   }
 
-  box.innerHTML = filtrados.map((p) => {
-    const pid = Number(p.id);
-    const selecionado = selecaoMassaMap.has(pid);
-    const qtdAtual = selecionado ? selecaoMassaMap.get(pid) : '1';
-    const jaNaLista = idsJaNaLista.has(pid);
+  box.innerHTML = groupBySecao(filtrados).map(([secao, lista]) => {
+    const rowsHtml = lista.map((p) => {
+      const pid = Number(p.id);
+      const selecionado = selecaoMassaMap.has(pid);
+      const qtdAtual = selecionado ? selecaoMassaMap.get(pid) : '1';
+      const jaNaLista = idsJaNaLista.has(pid);
 
-    return `
-      <div class="massa-item-row ${selecionado ? 'selecionado' : ''}" data-pid="${pid}">
-        <label class="massa-item-left">
-          <input type="checkbox" class="chk-massa-prod" data-pid="${pid}" ${selecionado ? 'checked' : ''} />
-          <span>
-            <strong>${escapeHtml(p.nome_padronizado)}</strong>
-            ${p.peso_volume ? `<small class="help-text"> (${escapeHtml(p.peso_volume)})</small>` : ''}
-            ${jaNaLista ? '<span class="badge badge-neutral">Já na lista</span>' : ''}
-          </span>
-        </label>
-        <input
-          type="text"
-          class="input-qtd-inline input-massa-qtd"
-          data-pid="${pid}"
-          value="${escapeHtml(qtdAtual)}"
-          placeholder="Qtd"
-          aria-label="Quantidade de ${escapeHtml(p.nome_padronizado)}"
-        />
-      </div>
-    `;
+      return `
+        <div class="massa-item-row ${selecionado ? 'selecionado' : ''}" data-pid="${pid}">
+          <label class="massa-item-left">
+            <input type="checkbox" class="chk-massa-prod" data-pid="${pid}" ${selecionado ? 'checked' : ''} />
+            <span>
+              <strong>${escapeHtml(p.nome_padronizado)}</strong>
+              ${p.peso_volume ? `<small class="help-text"> (${escapeHtml(p.peso_volume)})</small>` : ''}
+              ${jaNaLista ? '<span class="badge badge-neutral">Já na lista</span>' : ''}
+            </span>
+          </label>
+          <input
+            type="text"
+            class="input-qtd-inline input-massa-qtd"
+            data-pid="${pid}"
+            value="${escapeHtml(qtdAtual)}"
+            placeholder="Qtd"
+            aria-label="Quantidade de ${escapeHtml(p.nome_padronizado)}"
+          />
+        </div>
+      `;
+    }).join('');
+    return `<div class="massa-secao-header">${escapeHtml(secao)} (${lista.length})</div>${rowsHtml}`;
   }).join('');
 
   box.querySelectorAll('.chk-massa-prod').forEach((chk) => {
@@ -962,13 +1011,7 @@ function buildProdutoOptions(item, selectedId) {
     return `<option value="${c.produtoId}" ${sel}>★ ${escapeHtml(c.nomePadronizado)} (${c.confiancaPercent}%)</option>`;
   }).join('');
 
-  const outrosHtml = state.produtos
-    .filter((p) => !sugestoesIds.has(p.id))
-    .map((p) => {
-      const sel = Number(selectedId) === Number(p.id) ? 'selected' : '';
-      return `<option value="${p.id}" ${sel}>${escapeHtml(p.nome_padronizado)}</option>`;
-    }).join('');
-
+  const outrosHtml = buildGroupedProdutoOptions(state.produtos, selectedId, sugestoesIds);
   return `${candidatosHtml}${outrosHtml}`;
 }
 
@@ -1082,10 +1125,7 @@ async function abrirEdicaoNota(notaId) {
 
     const tbody = document.getElementById('tbody-nota-edicao-itens');
     tbody.innerHTML = itens.map((it) => {
-      const options = state.produtos.map((p) => {
-        const sel = Number(p.id) === Number(it.produto_id) ? 'selected' : '';
-        return `<option value="${p.id}" ${sel}>${escapeHtml(p.nome_padronizado)}</option>`;
-      }).join('');
+      const options = buildGroupedProdutoOptions(state.produtos, it.produto_id);
 
       return `
         <tr data-edit-item-id="${it.id}">
@@ -1344,34 +1384,40 @@ async function loadProdutos() {
   try {
     const data = await apiFetch(`/api/produtos?incluirInativos=1&q=${encodeURIComponent(q)}`);
     state.produtos = data.produtos;
+    atualizarDatalistSecoes(data.produtos);
     const tbody = document.getElementById('tbody-produtos');
 
     if (!data.produtos.length) {
-      tbody.innerHTML = '<tr><td colspan="8" class="empty">Nenhum produto cadastrado.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="9" class="empty">Nenhum produto cadastrado.</td></tr>';
       return;
     }
 
-    tbody.innerHTML = data.produtos.map((p) => {
-      const alts = (p.descricoes_alternativas || []).map((a) => a.descricao_original).join(', ');
-      return `
-        <tr>
-          <td><strong>${escapeHtml(p.nome_padronizado)}</strong></td>
-          <td>${escapeHtml(p.marca || '-')}</td>
-          <td>${escapeHtml(p.peso_volume || '-')}</td>
-          <td>${escapeHtml(p.unidade_referencia)}</td>
-          <td><small>${escapeHtml(alts || '-')}</small></td>
-          <td>${Number(p.total_compras || 0)}</td>
-          <td>
-            <span class="badge ${p.ativo ? 'badge-success' : 'badge-neutral'}">
-              ${p.ativo ? 'Ativo' : 'Inativo'}
-            </span>
-          </td>
-          <td>
-            <button class="btn btn-secondary btn-sm btn-editar-prod" data-id="${p.id}" type="button">Editar</button>
-            <button class="btn btn-primary btn-sm btn-hist-prod" data-id="${p.id}" type="button">Histórico</button>
-          </td>
-        </tr>
-      `;
+    tbody.innerHTML = groupBySecao(data.produtos).map(([secao, lista]) => {
+      const headerRow = `<tr class="tr-secao-header"><td colspan="9">${escapeHtml(secao)} (${lista.length})</td></tr>`;
+      const rows = lista.map((p) => {
+        const alts = (p.descricoes_alternativas || []).map((a) => a.descricao_original).join(', ');
+        return `
+          <tr>
+            <td><strong>${escapeHtml(p.nome_padronizado)}</strong></td>
+            <td>${escapeHtml(p.secao || '-')}</td>
+            <td>${escapeHtml(p.marca || '-')}</td>
+            <td>${escapeHtml(p.peso_volume || '-')}</td>
+            <td>${escapeHtml(p.unidade_referencia)}</td>
+            <td><small>${escapeHtml(alts || '-')}</small></td>
+            <td>${Number(p.total_compras || 0)}</td>
+            <td>
+              <span class="badge ${p.ativo ? 'badge-success' : 'badge-neutral'}">
+                ${p.ativo ? 'Ativo' : 'Inativo'}
+              </span>
+            </td>
+            <td>
+              <button class="btn btn-secondary btn-sm btn-editar-prod" data-id="${p.id}" type="button">Editar</button>
+              <button class="btn btn-primary btn-sm btn-hist-prod" data-id="${p.id}" type="button">Histórico</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+      return headerRow + rows;
     }).join('');
 
     tbody.querySelectorAll('.btn-editar-prod').forEach((btn) => {
@@ -1400,6 +1446,7 @@ function abrirModalProduto(produto = null, prefill = null, onCreated = null) {
   document.getElementById('modal-produto-titulo').textContent = produto ? 'Editar Produto' : 'Cadastrar Produto';
   document.getElementById('prod-id').value = produto ? produto.id : '';
   document.getElementById('prod-nome').value = produto ? produto.nome_padronizado : (prefill?.nomePadronizado || '');
+  document.getElementById('prod-secao').value = produto ? (produto.secao || '') : (prefill?.secao || '');
   document.getElementById('prod-marca').value = produto ? (produto.marca || '') : '';
   document.getElementById('prod-peso').value = produto ? (produto.peso_volume || '') : '';
   document.getElementById('prod-unidade').value = produto ? produto.unidade_referencia : (prefill?.unidadeReferencia || 'UN');
@@ -1424,6 +1471,7 @@ document.getElementById('form-produto').addEventListener('submit', async (e) => 
   const id = document.getElementById('prod-id').value;
   const payload = {
     nomePadronizado: document.getElementById('prod-nome').value.trim(),
+    secao: document.getElementById('prod-secao').value.trim() || null,
     marca: document.getElementById('prod-marca').value.trim() || null,
     pesoVolume: document.getElementById('prod-peso').value.trim() || null,
     unidadeReferencia: document.getElementById('prod-unidade').value,
