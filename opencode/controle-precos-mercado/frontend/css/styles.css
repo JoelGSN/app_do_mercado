@@ -573,13 +573,22 @@ body {
 }
 
 .tr-secao-header td,
-.massa-secao-header {
+.massa-secao-header,
+.checklist-secao-header {
   background: #e2e8f0;
   color: #1e293b;
   font-weight: 700;
   font-size: 0.84rem;
   letter-spacing: 0.03em;
   padding: 0.45rem 0.75rem;
+}
+
+.checklist-secao-header {
+  border-radius: 7px;
+  margin-top: 0.35rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
 }
 
 .modal-header {

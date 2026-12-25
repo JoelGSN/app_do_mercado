@@ -97,11 +97,12 @@ export function createListasRouter(getDb) {
           p.nome_padronizado,
           p.marca,
           p.peso_volume,
-          p.unidade_referencia
+          p.unidade_referencia,
+          p.secao
         FROM listas_compras_itens lci
         JOIN produtos p ON p.id = lci.produto_id
         WHERE lci.lista_id = ?
-        ORDER BY lci.pegou ASC, lci.id ASC`,
+        ORDER BY COALESCE(NULLIF(p.secao, ''), 'ZZZ') ASC, lci.pegou ASC, lci.id ASC`,
         [id]
       );
 
@@ -241,7 +242,7 @@ export function createListasRouter(getDb) {
       const item = await db.get(
         `SELECT
           lci.id, lci.lista_id, lci.produto_id, lci.quantidade_desejada, lci.pegou, lci.adicionado_por_nome,
-          p.nome_padronizado, p.marca, p.peso_volume, p.unidade_referencia
+          p.nome_padronizado, p.marca, p.peso_volume, p.unidade_referencia, p.secao
          FROM listas_compras_itens lci
          JOIN produtos p ON p.id = lci.produto_id
          WHERE lci.id = ?`,

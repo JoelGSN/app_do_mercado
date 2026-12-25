@@ -527,7 +527,7 @@ function renderChecklistItens(itens) {
   let totalPegosCentavos = 0;
   let itensSemPreco = 0;
 
-  box.innerHTML = itens.map((it) => {
+  const renderItemChecklist = (it) => {
     const qtdNum = parseQtdListaNumero(it.quantidade_desejada);
     const ultimoPreco = it.ultimosPrecos && it.ultimosPrecos.length ? it.ultimosPrecos[0] : null;
     let estimadoHtml = '<span class="badge badge-neutral">Sem preço base</span>';
@@ -586,6 +586,12 @@ function renderChecklistItens(itens) {
         <button class="btn btn-secondary btn-sm btn-rem-item-lista" data-item-id="${it.id}" type="button" title="Remover da lista">✕</button>
       </div>
     `;
+  };
+
+  box.innerHTML = groupBySecao(itens).map(([secao, listaSecao]) => {
+    const pegosSecao = listaSecao.filter((i) => i.pegou).length;
+    const header = `<div class="checklist-secao-header"><span>${escapeHtml(secao)}</span><span>${pegosSecao}/${listaSecao.length} pego(s)</span></div>`;
+    return header + listaSecao.map(renderItemChecklist).join('');
   }).join('');
 
   resumoBox.classList.remove('hidden');
