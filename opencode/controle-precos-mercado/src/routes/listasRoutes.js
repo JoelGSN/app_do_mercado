@@ -285,6 +285,35 @@ export function createListasRouter(getDb) {
     }
   });
 
+  // Atualiza a quantidade desejada de um item da lista
+  router.patch('/:id/itens/:itemId/quantidade', async (req, res, next) => {
+    try {
+      const db = await getDb();
+      const listaId = Number(req.params.id);
+      const itemId = Number(req.params.itemId);
+      const quantidadeDesejada = req.body?.quantidadeDesejada
+        ? String(req.body.quantidadeDesejada).trim()
+        : null;
+
+      if (!Number.isInteger(listaId) || !Number.isInteger(itemId)) {
+        return res.status(400).json({ erro: 'IDs inválidos.' });
+      }
+
+      const info = await db.run(
+        'UPDATE listas_compras_itens SET quantidade_desejada = ? WHERE id = ? AND lista_id = ?',
+        [quantidadeDesejada, itemId, listaId]
+      );
+      if (info.changes === 0) {
+        return res.status(404).json({ erro: 'Item da lista não encontrado.' });
+      }
+
+      await db.run('UPDATE listas_compras SET atualizado_em = datetime(\'now\') WHERE id = ?', [listaId]);
+      return res.json({ sucesso: true, quantidadeDesejada });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
   // Desmarca todas as flags da lista para reutilização
   router.post('/:id/desmarcar-todas', async (req, res, next) => {
     try {

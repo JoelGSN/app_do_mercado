@@ -453,19 +453,47 @@ async function abrirListaCompras(listaId) {
   }
 }
 
+function parseQtdListaNumero(raw) {
+  const txt = String(raw || '').trim().replace(',', '.');
+  const m = txt.match(/^(\d+(?:\.\d+)?)/);
+  if (!m) return 1;
+  const num = Number(m[1]);
+  return Number.isFinite(num) && num > 0 ? num : 1;
+}
+
 function renderChecklistItens(itens) {
   const total = itens.length;
   const pegos = itens.filter((i) => i.pegou).length;
   document.getElementById('lista-detalhe-progresso').textContent =
     `${pegos} de ${total} item(ns) marcado(s) como pego(s)`;
 
+  const resumoBox = document.getElementById('lista-resumo-estimado');
   const box = document.getElementById('lista-itens-checklist');
   if (!itens.length) {
+    resumoBox.classList.add('hidden');
     box.innerHTML = '<p class="help-text">Lista vazia. Adicione produtos cadastrados ou cadastre um novo produto acima.</p>';
     return;
   }
 
+  let totalAproximadoCentavos = 0;
+  let totalPegosCentavos = 0;
+  let itensSemPreco = 0;
+
   box.innerHTML = itens.map((it) => {
+    const qtdNum = parseQtdListaNumero(it.quantidade_desejada);
+    const ultimoPreco = it.ultimosPrecos && it.ultimosPrecos.length ? it.ultimosPrecos[0] : null;
+    let estimadoHtml = '<span class="badge badge-neutral">Sem preço base</span>';
+
+    if (ultimoPreco) {
+      const subtotalCentavos = Math.round(qtdNum * Number(ultimoPreco.preco_unitario_centavos || 0));
+      totalAproximadoCentavos += subtotalCentavos;
+      if (it.pegou) totalPegosCentavos += subtotalCentavos;
+      const qtdFormatada = String(qtdNum).replace('.', ',');
+      estimadoHtml = `<span class="badge badge-success">Aprox.: ${escapeHtml(formatBRL(subtotalCentavos))} (${escapeHtml(qtdFormatada)} × ${escapeHtml(formatBRL(ultimoPreco.preco_unitario_centavos))})</span>`;
+    } else {
+      itensSemPreco += 1;
+    }
+
     const precosHtml = it.ultimosPrecos && it.ultimosPrecos.length
       ? `<div class="checklist-precos">
           <strong>Últimos preços:</strong>
@@ -492,7 +520,17 @@ function renderChecklistItens(itens) {
         <div class="checklist-body">
           <div class="checklist-title">
             <span class="checklist-title-text">${escapeHtml(it.nome_padronizado)}</span>
-            ${it.quantidade_desejada ? `<span class="badge badge-neutral">Qtd: ${escapeHtml(it.quantidade_desejada)}</span>` : ''}
+            <label class="help-text" style="display:inline-flex;align-items:center;gap:0.25rem;margin:0;">
+              Qtd:
+              <input
+                type="text"
+                class="input-qtd-inline"
+                data-item-id="${it.id}"
+                value="${escapeHtml(it.quantidade_desejada || '1')}"
+                aria-label="Quantidade de ${escapeHtml(it.nome_padronizado)}"
+              />
+            </label>
+            ${estimadoHtml}
             <small class="help-text">Adicionado por: <strong>${escapeHtml(it.adicionado_por_nome || 'Não informado')}</strong></small>
           </div>
           ${precosHtml}
@@ -501,6 +539,38 @@ function renderChecklistItens(itens) {
       </div>
     `;
   }).join('');
+
+  resumoBox.classList.remove('hidden');
+  resumoBox.innerHTML = `
+    <div class="lista-resumo-valores">
+      <div>
+        <span class="help-text">Valor aproximado da lista:</span><br>
+        <strong class="lista-resumo-total">${escapeHtml(formatBRL(totalAproximadoCentavos))}</strong>
+      </div>
+      <div>
+        <span class="help-text">Já marcado (no carrinho):</span><br>
+        <strong>${escapeHtml(formatBRL(totalPegosCentavos))}</strong>
+      </div>
+    </div>
+    ${itensSemPreco > 0 ? `<small class="help-text">${itensSemPreco} item(ns) ainda sem histórico de preço.</small>` : '<small class="help-text">Todos os itens possuem preço base.</small>'}
+  `;
+
+  box.querySelectorAll('.input-qtd-inline').forEach((inp) => {
+    inp.addEventListener('change', async (e) => {
+      const itemId = Number(e.target.dataset.itemId);
+      const quantidadeDesejada = e.target.value.trim();
+      try {
+        await apiFetch(`/api/listas/${listaAbertaId}/itens/${itemId}/quantidade`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ quantidadeDesejada }),
+        });
+        abrirListaCompras(listaAbertaId);
+      } catch (err) {
+        showAlert(err.message, 'error');
+      }
+    });
+  });
 
   box.querySelectorAll('.checklist-flag').forEach((chk) => {
     chk.addEventListener('change', async (e) => {

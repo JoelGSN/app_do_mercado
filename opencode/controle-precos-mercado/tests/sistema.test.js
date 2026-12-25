@@ -617,6 +617,17 @@ test('3. Histórico, correção manual, duplicidade, rollback e persistência p�
     );
     assert.equal(resFlag.status, 200);
 
+    // Atualiza quantidade desejada do item na lista
+    const resQtdLista = await authFetch(
+      `${srv.baseUrl}/api/listas/${listaCompras.id}/itens/${itemExistenteData.item.id}/quantidade`,
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ quantidadeDesejada: '4' }),
+      }
+    );
+    assert.equal(resQtdLista.status, 200);
+
     const resListas = await authFetch(`${srv.baseUrl}/api/listas`);
     const { listas: todasListas } = await resListas.json();
     assert.equal(todasListas[0].total_itens, 2);
