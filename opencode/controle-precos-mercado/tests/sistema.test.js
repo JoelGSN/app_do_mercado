@@ -630,6 +630,19 @@ test('3. Histórico, correção manual, duplicidade, rollback e persistência p�
     );
     assert.equal(resQtdLista.status, 200);
 
+    // Marca flag "levar = false" (Não levar) e verifica que é aceito
+    const resLevarNao = await authFetch(
+      `${srv.baseUrl}/api/listas/${listaCompras.id}/itens/${itemExistenteData.item.id}/levar`,
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ levar: false }),
+      }
+    );
+    assert.equal(resLevarNao.status, 200);
+    const levarData = await resLevarNao.json();
+    assert.equal(levarData.levar, 0);
+
     // Inclusão em massa por flag na lista
     const resMassa = await authFetch(`${srv.baseUrl}/api/listas/${listaCompras.id}/itens-em-massa`, {
       method: 'POST',
@@ -648,7 +661,7 @@ test('3. Histórico, correção manual, duplicidade, rollback e persistência p�
     const resListas = await authFetch(`${srv.baseUrl}/api/listas`);
     const { listas: todasListas } = await resListas.json();
     assert.equal(todasListas[0].total_itens, 4);
-    assert.equal(todasListas[0].total_pegos, 1);
+    assert.equal(todasListas[0].total_pegos, 0);
     assert.equal(todasListas[0].criado_por_nome, 'Admin Inicial');
     assert.equal(itemExistenteData.item.adicionado_por_nome, 'Admin Inicial');
 

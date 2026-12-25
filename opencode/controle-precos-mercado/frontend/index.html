@@ -194,13 +194,13 @@
       </div>
 
       <div id="lista-detalhe-card" class="card hidden">
-        <div class="section-header">
+        <div class="lista-detalhe-topo">
           <div>
             <h3 id="lista-detalhe-nome">Lista</h3>
             <p id="lista-detalhe-meta" class="help-text" style="margin-bottom: 0.15rem;"></p>
             <p id="lista-detalhe-progresso" class="help-text"></p>
           </div>
-          <div class="filter-actions" style="flex-wrap: wrap;">
+          <div class="lista-header-actions">
             <button id="btn-copiar-lista-aberta" class="btn btn-secondary btn-sm" type="button">Copiar lista</button>
             <button id="btn-toggle-finalizar-lista" class="btn btn-success btn-sm" type="button">Finalizar lista</button>
             <button id="btn-desmarcar-lista" class="btn btn-secondary btn-sm" type="button">Desmarcar flags</button>
@@ -210,15 +210,22 @@
 
         <form id="form-add-item-lista" class="lista-add-form">
           <div class="lista-add-prod-wrap">
-            <input id="input-filtro-prod-lista" type="search" placeholder="Filtrar produto cadastrado..." />
+            <label class="field-label" for="input-filtro-prod-lista">Filtrar produto</label>
+            <input id="input-filtro-prod-lista" type="search" placeholder="Digite para filtrar produto..." />
+            <label class="field-label" for="select-prod-lista">Produto cadastrado</label>
             <select id="select-prod-lista" required>
               <option value="">-- Selecione um produto cadastrado --</option>
             </select>
           </div>
-          <input id="input-qtd-lista" type="text" placeholder="Qtd (opcional, ex: 2)" />
-          <button class="btn btn-primary" type="submit">+ Adicionar</button>
-          <button id="btn-incluir-massa-lista" class="btn btn-success" type="button">Incluir em massa</button>
-          <button id="btn-cadastrar-prod-lista" class="btn btn-secondary" type="button">+ Cadastrar novo produto</button>
+          <div class="lista-add-qtd-wrap">
+            <label class="field-label" for="input-qtd-lista">Quantidade desejada</label>
+            <input id="input-qtd-lista" type="text" placeholder="Ex: 2" />
+          </div>
+          <div class="lista-add-actions">
+            <button class="btn btn-primary" type="submit">+ Adicionar</button>
+            <button id="btn-incluir-massa-lista" class="btn btn-success" type="button">Incluir em massa</button>
+            <button id="btn-cadastrar-prod-lista" class="btn btn-secondary" type="button">+ Novo produto</button>
+          </div>
         </form>
 
         <div id="lista-resumo-estimado" class="lista-resumo-box hidden"></div>

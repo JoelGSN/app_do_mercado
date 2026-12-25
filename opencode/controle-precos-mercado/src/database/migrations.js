@@ -115,6 +115,7 @@ export const MIGRATIONS = [
     produto_id INTEGER NOT NULL REFERENCES produtos(id),
     quantidade_desejada TEXT,
     pegou INTEGER NOT NULL DEFAULT 0,
+    levar INTEGER NOT NULL DEFAULT 1,
     adicionado_por_nome TEXT,
     criado_em TEXT NOT NULL DEFAULT (datetime('now'))
   )`,
@@ -127,4 +128,5 @@ export const INCREMENTAL_MIGRATIONS = [
   `ALTER TABLE listas_compras ADD COLUMN criado_por_nome TEXT`,
   `ALTER TABLE listas_compras_itens ADD COLUMN adicionado_por_nome TEXT`,
   `ALTER TABLE produtos ADD COLUMN secao TEXT`,
+  `ALTER TABLE listas_compras_itens ADD COLUMN levar INTEGER NOT NULL DEFAULT 1`,
 ];

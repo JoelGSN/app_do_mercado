@@ -93,6 +93,7 @@ export function createListasRouter(getDb) {
           lci.produto_id,
           lci.quantidade_desejada,
           lci.pegou,
+          COALESCE(lci.levar, 1) AS levar,
           lci.adicionado_por_nome,
           p.nome_padronizado,
           p.marca,
@@ -102,7 +103,7 @@ export function createListasRouter(getDb) {
         FROM listas_compras_itens lci
         JOIN produtos p ON p.id = lci.produto_id
         WHERE lci.lista_id = ?
-        ORDER BY COALESCE(NULLIF(p.secao, ''), 'ZZZ') ASC, lci.pegou ASC, lci.id ASC`,
+        ORDER BY COALESCE(NULLIF(p.secao, ''), 'ZZZ') ASC, COALESCE(lci.levar, 1) DESC, lci.pegou ASC, lci.id ASC`,
         [id]
       );
 
@@ -241,7 +242,8 @@ export function createListasRouter(getDb) {
 
       const item = await db.get(
         `SELECT
-          lci.id, lci.lista_id, lci.produto_id, lci.quantidade_desejada, lci.pegou, lci.adicionado_por_nome,
+          lci.id, lci.lista_id, lci.produto_id, lci.quantidade_desejada, lci.pegou,
+          COALESCE(lci.levar, 1) AS levar, lci.adicionado_por_nome,
           p.nome_padronizado, p.marca, p.peso_volume, p.unidade_referencia, p.secao
          FROM listas_compras_itens lci
          JOIN produtos p ON p.id = lci.produto_id
@@ -360,6 +362,35 @@ export function createListasRouter(getDb) {
 
       await db.run('UPDATE listas_compras SET atualizado_em = datetime(\'now\') WHERE id = ?', [listaId]);
       return res.json({ sucesso: true, quantidadeDesejada });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  // Define se o item será levado ou não (levar = 1 Sim, 0 Não)
+  router.patch('/:id/itens/:itemId/levar', async (req, res, next) => {
+    try {
+      const db = await getDb();
+      const listaId = Number(req.params.id);
+      const itemId = Number(req.params.itemId);
+      const levar = req.body?.levar ? 1 : 0;
+
+      if (!Number.isInteger(listaId) || !Number.isInteger(itemId)) {
+        return res.status(400).json({ erro: 'IDs inválidos.' });
+      }
+
+      const info = await db.run(
+        `UPDATE listas_compras_itens
+         SET levar = ?, pegou = CASE WHEN ? = 0 THEN 0 ELSE pegou END
+         WHERE id = ? AND lista_id = ?`,
+        [levar, levar, itemId, listaId]
+      );
+      if (info.changes === 0) {
+        return res.status(404).json({ erro: 'Item da lista não encontrado.' });
+      }
+
+      await db.run('UPDATE listas_compras SET atualizado_em = datetime(\'now\') WHERE id = ?', [listaId]);
+      return res.json({ sucesso: true, levar });
     } catch (err) {
       return next(err);
     }

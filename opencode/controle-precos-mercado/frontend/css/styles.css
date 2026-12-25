@@ -19,12 +19,21 @@
   box-sizing: border-box;
 }
 
+html,
 body {
   margin: 0;
+  overflow-x: hidden;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   background: var(--bg);
   color: var(--text);
   line-height: 1.5;
+}
+
+input,
+select,
+textarea {
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .topbar {
@@ -286,10 +295,13 @@ body {
 
 .search-bar input {
   flex: 1;
+  min-width: 0;
   padding: 0.6rem 0.85rem;
-  border: 1px solid var(--border);
+  border: 1.5px solid #94a3b8;
   border-radius: 8px;
   font-size: 0.95rem;
+  background: #ffffff;
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.06);
 }
 
 .table-responsive {
@@ -701,30 +713,72 @@ body {
   font-size: 1.15rem;
 }
 
-.lista-add-form {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.6rem;
-  align-items: flex-end;
-  margin-bottom: 1.15rem;
-  padding-bottom: 1rem;
-  border-bottom: 1px solid var(--border);
-}
-
-.lista-add-prod-wrap {
-  flex: 1 1 280px;
+.lista-detalhe-topo {
   display: flex;
   flex-direction: column;
-  gap: 0.4rem;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.lista-header-actions,
+.lista-card-actions {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.5rem;
+  width: 100%;
+}
+
+.lista-header-actions .btn,
+.lista-card-actions .btn,
+.lista-add-actions .btn {
+  width: 100%;
+  text-align: center;
+}
+
+.lista-add-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  margin-bottom: 1.15rem;
+  padding: 0.95rem;
+  background: #f1f5f9;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 10px;
+}
+
+.field-label {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #334155;
+  margin-top: 0.15rem;
+}
+
+.lista-add-prod-wrap,
+.lista-add-qtd-wrap {
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.lista-add-actions {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.5rem;
+  width: 100%;
 }
 
 .lista-add-form input,
 .lista-add-form select {
-  padding: 0.55rem 0.7rem;
-  border: 1px solid var(--border);
+  width: 100%;
+  min-width: 0;
+  padding: 0.6rem 0.75rem;
+  border: 1.5px solid #94a3b8;
   border-radius: 8px;
-  font-size: 0.92rem;
-  background: #fff;
+  font-size: 0.94rem;
+  background: #ffffff;
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.06);
 }
 
 .checklist-container {
@@ -747,6 +801,43 @@ body {
 .checklist-item.pego {
   background: #f0fdf4;
   border-color: #86efac;
+}
+
+.checklist-item.nao-levar {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+  opacity: 0.72;
+}
+
+.levar-toggle-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  background: #f1f5f9;
+  padding: 0.2rem 0.35rem;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+}
+
+.btn-levar-opt {
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 0.25rem 0.6rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  background: transparent;
+  color: #475569;
+}
+
+.btn-levar-opt.active-sim {
+  background: #15803d;
+  color: #ffffff;
+}
+
+.btn-levar-opt.active-nao {
+  background: #b91c1c;
+  color: #ffffff;
 }
 
 .checklist-flag {
@@ -825,15 +916,51 @@ body {
 
 .input-qtd-inline {
   width: 68px;
-  padding: 0.25rem 0.4rem;
-  border: 1px solid var(--border);
+  padding: 0.3rem 0.45rem;
+  border: 1.5px solid #64748b;
   border-radius: 6px;
-  font-size: 0.85rem;
+  font-size: 0.88rem;
+  background: #ffffff;
+  font-weight: 600;
 }
 
 @media (max-width: 720px) {
+  .topbar-inner {
+    padding: 0.65rem 0.85rem;
+    flex-wrap: wrap;
+  }
+
+  .brand-sub {
+    display: none;
+  }
+
+  .user-pill {
+    white-space: nowrap;
+    max-width: 130px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .container {
+    padding: 0 0.65rem;
+  }
+
+  .card {
+    padding: 0.9rem;
+  }
+
   .historico-lista {
     grid-template-columns: 1fr;
+  }
+
+  .lista-header-actions,
+  .lista-card-actions,
+  .lista-add-actions {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .lista-add-actions .btn:last-child {
+    grid-column: span 2;
   }
 
   .btn {

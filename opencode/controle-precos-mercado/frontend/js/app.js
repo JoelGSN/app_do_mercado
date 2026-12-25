@@ -349,7 +349,7 @@ function renderListaCards(listas, containerId, emptyMsg) {
         </p>
         <p class="help-text">${Number(l.total_pegos || 0)} de ${Number(l.total_itens || 0)} item(ns) pego(s)</p>
       </div>
-      <div class="filter-actions" style="flex-wrap: wrap;">
+      <div class="lista-card-actions">
         <button class="btn btn-primary btn-sm btn-abrir-lista" data-id="${l.id}" type="button">Abrir</button>
         <button class="btn btn-secondary btn-sm btn-copiar-lista" data-id="${l.id}" data-nome="${escapeHtml(l.nome)}" type="button">Copiar</button>
         <button class="btn ${l.finalizada ? 'btn-secondary' : 'btn-success'} btn-sm btn-status-lista" data-id="${l.id}" data-fin="${l.finalizada ? 0 : 1}" type="button">
@@ -510,10 +510,13 @@ function parseQtdListaNumero(raw) {
 }
 
 function renderChecklistItens(itens) {
-  const total = itens.length;
-  const pegos = itens.filter((i) => i.pegou).length;
+  const itensParaLevar = itens.filter((i) => Number(i.levar ?? 1) !== 0);
+  const total = itensParaLevar.length;
+  const pegos = itensParaLevar.filter((i) => i.pegou).length;
+  const naoLevarCount = itens.length - total;
   document.getElementById('lista-detalhe-progresso').textContent =
-    `${pegos} de ${total} item(ns) marcado(s) como pego(s)`;
+    `${pegos} de ${total} item(ns) marcado(s) como pego(s)` +
+    (naoLevarCount > 0 ? ` (${naoLevarCount} marcado(s) como Não levar)` : '');
 
   const resumoBox = document.getElementById('lista-resumo-estimado');
   const box = document.getElementById('lista-itens-checklist');
@@ -528,11 +531,14 @@ function renderChecklistItens(itens) {
   let itensSemPreco = 0;
 
   const renderItemChecklist = (it) => {
+    const vaiLevar = Number(it.levar ?? 1) !== 0;
     const qtdNum = parseQtdListaNumero(it.quantidade_desejada);
     const ultimoPreco = it.ultimosPrecos && it.ultimosPrecos.length ? it.ultimosPrecos[0] : null;
     let estimadoHtml = '<span class="badge badge-neutral">Sem preço base</span>';
 
-    if (ultimoPreco) {
+    if (!vaiLevar) {
+      estimadoHtml = '<span class="badge badge-danger">Não levar (fora do total)</span>';
+    } else if (ultimoPreco) {
       const subtotalCentavos = Math.round(qtdNum * Number(ultimoPreco.preco_unitario_centavos || 0));
       totalAproximadoCentavos += subtotalCentavos;
       if (it.pegou) totalPegosCentavos += subtotalCentavos;
@@ -556,13 +562,16 @@ function renderChecklistItens(itens) {
         </div>`
       : '<div class="checklist-precos"><small class="help-text">Sem histórico de preço ainda (será preenchido quando importar notas fiscais).</small></div>';
 
+    const stateClass = !vaiLevar ? 'nao-levar' : (it.pegou ? 'pego' : '');
+
     return `
-      <div class="checklist-item ${it.pegou ? 'pego' : ''}">
+      <div class="checklist-item ${stateClass}">
         <input
           type="checkbox"
           class="checklist-flag"
           data-item-id="${it.id}"
-          ${it.pegou ? 'checked' : ''}
+          ${it.pegou && vaiLevar ? 'checked' : ''}
+          ${!vaiLevar ? 'disabled' : ''}
           aria-label="Marcar ${escapeHtml(it.nome_padronizado)} como pego"
         />
         <div class="checklist-body">
@@ -578,6 +587,11 @@ function renderChecklistItens(itens) {
                 aria-label="Quantidade de ${escapeHtml(it.nome_padronizado)}"
               />
             </label>
+            <span class="levar-toggle-group" role="group" aria-label="Vai levar?">
+              <small class="help-text" style="margin:0;">Levar:</small>
+              <button type="button" class="btn-levar-opt ${vaiLevar ? 'active-sim' : ''}" data-item-id="${it.id}" data-levar="1">Sim</button>
+              <button type="button" class="btn-levar-opt ${!vaiLevar ? 'active-nao' : ''}" data-item-id="${it.id}" data-levar="0">Não</button>
+            </span>
             ${estimadoHtml}
             <small class="help-text">Adicionado por: <strong>${escapeHtml(it.adicionado_por_nome || 'Não informado')}</strong></small>
           </div>
@@ -589,8 +603,9 @@ function renderChecklistItens(itens) {
   };
 
   box.innerHTML = groupBySecao(itens).map(([secao, listaSecao]) => {
-    const pegosSecao = listaSecao.filter((i) => i.pegou).length;
-    const header = `<div class="checklist-secao-header"><span>${escapeHtml(secao)}</span><span>${pegosSecao}/${listaSecao.length} pego(s)</span></div>`;
+    const ativosSecao = listaSecao.filter((i) => Number(i.levar ?? 1) !== 0);
+    const pegosSecao = ativosSecao.filter((i) => i.pegou).length;
+    const header = `<div class="checklist-secao-header"><span>${escapeHtml(secao)}</span><span>${pegosSecao}/${ativosSecao.length} pego(s)</span></div>`;
     return header + listaSecao.map(renderItemChecklist).join('');
   }).join('');
 
@@ -608,6 +623,23 @@ function renderChecklistItens(itens) {
     </div>
     ${itensSemPreco > 0 ? `<small class="help-text">${itensSemPreco} item(ns) ainda sem histórico de preço.</small>` : '<small class="help-text">Todos os itens possuem preço base.</small>'}
   `;
+
+  box.querySelectorAll('.btn-levar-opt').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const itemId = Number(btn.dataset.itemId);
+      const levar = btn.dataset.levar === '1';
+      try {
+        await apiFetch(`/api/listas/${listaAbertaId}/itens/${itemId}/levar`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ levar }),
+        });
+        abrirListaCompras(listaAbertaId);
+      } catch (err) {
+        showAlert(err.message, 'error');
+      }
+    });
+  });
 
   box.querySelectorAll('.input-qtd-inline').forEach((inp) => {
     inp.addEventListener('change', async (e) => {
