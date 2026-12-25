@@ -458,7 +458,7 @@ body {
 }
 
 .hist-card {
-  border: 1px solid #cbd5e1;
+  border: 1.5px solid #cbd5e1;
   border-radius: var(--radius);
   padding: 0.95rem;
   background: #ffffff;
@@ -468,11 +468,6 @@ body {
   gap: 0.65rem;
 }
 
-.historico-lista .hist-card:nth-child(even) {
-  background: #eef4ff;
-  border-color: #bfdbfe;
-}
-
 .hist-card h4 {
   margin: 0 0 0.25rem;
   font-size: 1rem;
@@ -480,17 +475,27 @@ body {
 
 .mini-list {
   list-style: none;
-  margin: 0;
+  margin: 0.35rem 0 0;
   padding: 0;
   font-size: 0.86rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
 }
 
 .mini-list li {
   display: flex;
   justify-content: space-between;
   gap: 0.5rem;
-  padding: 0.25rem 0;
-  border-bottom: 1px dashed #e2e8f0;
+  padding: 0.5rem 0.65rem;
+  border: 1.5px solid #94a3b8;
+  border-radius: 7px;
+  background: #f8fafc;
+}
+
+.mini-list li:nth-child(even) {
+  background: #e0ecff;
+  border-color: #60a5fa;
 }
 
 .chart-box {
