@@ -524,6 +524,54 @@ body {
   box-shadow: 0 20px 30px rgba(0, 0, 0, 0.2);
 }
 
+.modal-content-lg {
+  max-width: 680px;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.massa-lista-box {
+  overflow-y: auto;
+  max-height: 55vh;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  divide-y: 1px solid var(--border);
+}
+
+.massa-item-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  padding: 0.6rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.massa-item-row:last-child {
+  border-bottom: none;
+}
+
+.massa-item-row.selecionado {
+  background: #f0fdf4;
+}
+
+.massa-item-left {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.massa-item-left input[type="checkbox"] {
+  width: 22px;
+  height: 22px;
+  accent-color: var(--success);
+  flex-shrink: 0;
+}
+
 .modal-header {
   display: flex;
   justify-content: space-between;

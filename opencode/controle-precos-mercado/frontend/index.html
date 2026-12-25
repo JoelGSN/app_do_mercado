@@ -217,6 +217,7 @@
           </div>
           <input id="input-qtd-lista" type="text" placeholder="Qtd (opcional, ex: 2)" />
           <button class="btn btn-primary" type="submit">+ Adicionar</button>
+          <button id="btn-incluir-massa-lista" class="btn btn-success" type="button">Incluir em massa</button>
           <button id="btn-cadastrar-prod-lista" class="btn btn-secondary" type="button">+ Cadastrar novo produto</button>
         </form>
 
@@ -498,6 +499,27 @@
       </div>
     </section>
   </main>
+
+  <!-- MODAL DE INCLUSÃO EM MASSA NA LISTA DE COMPRAS -->
+  <div id="modal-massa-lista" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-content modal-content-lg">
+      <div class="modal-header">
+        <h3>Incluir Produtos em Massa</h3>
+        <button class="modal-close" id="btn-fechar-modal-massa" type="button" aria-label="Fechar">✕</button>
+      </div>
+      <div class="search-bar" style="margin-bottom: 0.75rem;">
+        <input id="input-busca-massa" type="search" placeholder="Filtrar produtos cadastrados..." />
+      </div>
+      <div id="massa-produtos-lista" class="massa-lista-box"></div>
+      <div class="modal-actions" style="justify-content: space-between; align-items: center; margin-top: 0.85rem;">
+        <span id="massa-selecionados-count" class="help-text" style="margin: 0;">0 produto(s) selecionado(s)</span>
+        <div class="filter-actions">
+          <button class="btn btn-secondary" id="btn-cancelar-modal-massa" type="button">Cancelar</button>
+          <button class="btn btn-success" id="btn-salvar-massa-lista" type="button">Salvar na Lista</button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- MODAL DE USUÁRIO (CRIAR / EDITAR) -->
   <div id="modal-usuario" class="modal hidden" role="dialog" aria-modal="true">

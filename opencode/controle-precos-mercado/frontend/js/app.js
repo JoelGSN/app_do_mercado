@@ -280,6 +280,8 @@ async function loadDashboard() {
 // ==================== LISTA DE COMPRAS ====================
 let listaAbertaId = null;
 let listaAbertaObj = null;
+let listaAbertaItensAtuais = [];
+const selecaoMassaMap = new Map(); // produtoId -> quantidadeDesejada
 
 function renderListaCards(listas, containerId, emptyMsg) {
   const box = document.getElementById(containerId);
@@ -434,6 +436,7 @@ async function abrirListaCompras(listaId) {
     state.produtos = prodResp.produtos;
     listaAbertaId = listaId;
     listaAbertaObj = listaResp.lista;
+    listaAbertaItensAtuais = listaResp.itens || [];
 
     document.getElementById('listas-overview').classList.add('hidden');
     document.getElementById('lista-detalhe-card').classList.remove('hidden');
@@ -668,6 +671,142 @@ document.getElementById('btn-desmarcar-lista').addEventListener('click', async (
 
 document.getElementById('btn-voltar-listas').addEventListener('click', () => {
   loadListasCompras();
+});
+
+// Inclusão em massa por flag na Lista de Compras
+function atualizarContadorMassa() {
+  document.getElementById('massa-selecionados-count').textContent =
+    `${selecaoMassaMap.size} produto(s) selecionado(s)`;
+}
+
+function renderListaMassa(filtro = '') {
+  const box = document.getElementById('massa-produtos-lista');
+  const termo = filtro.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  const idsJaNaLista = new Set(listaAbertaItensAtuais.map((i) => Number(i.produto_id)));
+
+  const filtrados = state.produtos.filter((p) => {
+    if (!termo) return true;
+    const nomeNorm = String(p.nome_padronizado || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    return nomeNorm.includes(termo);
+  });
+
+  if (!filtrados.length) {
+    box.innerHTML = '<p class="help-text" style="padding: 1rem;">Nenhum produto encontrado.</p>';
+    return;
+  }
+
+  box.innerHTML = filtrados.map((p) => {
+    const pid = Number(p.id);
+    const selecionado = selecaoMassaMap.has(pid);
+    const qtdAtual = selecionado ? selecaoMassaMap.get(pid) : '1';
+    const jaNaLista = idsJaNaLista.has(pid);
+
+    return `
+      <div class="massa-item-row ${selecionado ? 'selecionado' : ''}" data-pid="${pid}">
+        <label class="massa-item-left">
+          <input type="checkbox" class="chk-massa-prod" data-pid="${pid}" ${selecionado ? 'checked' : ''} />
+          <span>
+            <strong>${escapeHtml(p.nome_padronizado)}</strong>
+            ${p.peso_volume ? `<small class="help-text"> (${escapeHtml(p.peso_volume)})</small>` : ''}
+            ${jaNaLista ? '<span class="badge badge-neutral">Já na lista</span>' : ''}
+          </span>
+        </label>
+        <input
+          type="text"
+          class="input-qtd-inline input-massa-qtd"
+          data-pid="${pid}"
+          value="${escapeHtml(qtdAtual)}"
+          placeholder="Qtd"
+          aria-label="Quantidade de ${escapeHtml(p.nome_padronizado)}"
+        />
+      </div>
+    `;
+  }).join('');
+
+  box.querySelectorAll('.chk-massa-prod').forEach((chk) => {
+    chk.addEventListener('change', (e) => {
+      const pid = Number(e.target.dataset.pid);
+      const row = box.querySelector(`.massa-item-row[data-pid="${pid}"]`);
+      const qtdInp = box.querySelector(`.input-massa-qtd[data-pid="${pid}"]`);
+      if (e.target.checked) {
+        selecaoMassaMap.set(pid, (qtdInp?.value || '1').trim() || '1');
+        row?.classList.add('selecionado');
+      } else {
+        selecaoMassaMap.delete(pid);
+        row?.classList.remove('selecionado');
+      }
+      atualizarContadorMassa();
+    });
+  });
+
+  box.querySelectorAll('.input-massa-qtd').forEach((inp) => {
+    inp.addEventListener('input', (e) => {
+      const pid = Number(e.target.dataset.pid);
+      const val = e.target.value.trim();
+      const chk = box.querySelector(`.chk-massa-prod[data-pid="${pid}"]`);
+      if (chk && chk.checked) {
+        selecaoMassaMap.set(pid, val || '1');
+      }
+    });
+  });
+}
+
+document.getElementById('btn-incluir-massa-lista').addEventListener('click', async () => {
+  if (!listaAbertaId) return;
+  try {
+    const prodResp = await apiFetch('/api/produtos');
+    state.produtos = prodResp.produtos;
+  } catch {
+    // usa cache em state.produtos se falhar
+  }
+  selecaoMassaMap.clear();
+  atualizarContadorMassa();
+  document.getElementById('input-busca-massa').value = '';
+  renderListaMassa('');
+  document.getElementById('modal-massa-lista').classList.remove('hidden');
+});
+
+document.getElementById('input-busca-massa').addEventListener('input', (e) => {
+  renderListaMassa(e.target.value);
+});
+
+function fecharModalMassa() {
+  document.getElementById('modal-massa-lista').classList.add('hidden');
+}
+
+document.getElementById('btn-fechar-modal-massa').addEventListener('click', fecharModalMassa);
+document.getElementById('btn-cancelar-modal-massa').addEventListener('click', fecharModalMassa);
+
+document.getElementById('btn-salvar-massa-lista').addEventListener('click', async () => {
+  if (!listaAbertaId) return;
+  if (selecaoMassaMap.size === 0) {
+    showAlert('Marque pelo menos um produto para incluir na lista.', 'error');
+    return;
+  }
+
+  const btn = document.getElementById('btn-salvar-massa-lista');
+  const itens = Array.from(selecaoMassaMap.entries()).map(([produtoId, quantidadeDesejada]) => ({
+    produtoId,
+    quantidadeDesejada,
+  }));
+
+  btn.disabled = true;
+  btn.textContent = 'Salvando...';
+  try {
+    const res = await apiFetch(`/api/listas/${listaAbertaId}/itens-em-massa`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ itens }),
+    });
+    fecharModalMassa();
+    showAlert(`${res.inseridos} produto(s) adicionado(s) à lista!`, 'success');
+    abrirListaCompras(listaAbertaId);
+  } catch (err) {
+    showAlert(err.message, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Salvar na Lista';
+  }
 });
 
 // ==================== IMPORTAÇÃO DE NOTA FISCAL ====================

@@ -628,9 +628,24 @@ test('3. Histórico, correção manual, duplicidade, rollback e persistência p�
     );
     assert.equal(resQtdLista.status, 200);
 
+    // Inclusão em massa por flag na lista
+    const resMassa = await authFetch(`${srv.baseUrl}/api/listas/${listaCompras.id}/itens-em-massa`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        itens: [
+          { produtoId: amstel.id, quantidadeDesejada: '12' },
+          { produtoId: prodNoCadastro.id, quantidadeDesejada: '2' },
+        ],
+      }),
+    });
+    assert.equal(resMassa.status, 201);
+    const massaData = await resMassa.json();
+    assert.equal(massaData.inseridos, 2);
+
     const resListas = await authFetch(`${srv.baseUrl}/api/listas`);
     const { listas: todasListas } = await resListas.json();
-    assert.equal(todasListas[0].total_itens, 2);
+    assert.equal(todasListas[0].total_itens, 4);
     assert.equal(todasListas[0].total_pegos, 1);
     assert.equal(todasListas[0].criado_por_nome, 'Admin Inicial');
     assert.equal(itemExistenteData.item.adicionado_por_nome, 'Admin Inicial');
@@ -655,7 +670,7 @@ test('3. Histórico, correção manual, duplicidade, rollback e persistência p�
     const copiaData = await resCopiaLista.json();
     assert.equal(copiaData.lista.nome, 'Compras Fevereiro');
     assert.equal(copiaData.lista.finalizada, 0);
-    assert.equal(copiaData.lista.total_itens, 2);
+    assert.equal(copiaData.lista.total_itens, 4);
     assert.equal(copiaData.lista.total_pegos, 0);
     assert.equal(copiaData.lista.criado_por_nome, 'Admin Inicial');
 

@@ -258,6 +258,56 @@ export function createListasRouter(getDb) {
     }
   });
 
+  // Inclui vários produtos de uma vez na lista de compras
+  router.post('/:id/itens-em-massa', async (req, res, next) => {
+    try {
+      const db = await getDb();
+      const listaId = Number(req.params.id);
+      if (!Number.isInteger(listaId)) {
+        return res.status(400).json({ erro: 'ID de lista inválido.' });
+      }
+
+      const itensReq = Array.isArray(req.body?.itens) ? req.body.itens : [];
+      if (itensReq.length === 0) {
+        return res.status(400).json({ erro: 'Selecione pelo menos um produto para incluir.' });
+      }
+
+      const adicionadoPorNome = req.usuario?.nome || null;
+
+      const result = await db.transaction(async (tx) => {
+        const lista = await tx.get('SELECT id FROM listas_compras WHERE id = ?', [listaId]);
+        if (!lista) return { erro: 'Lista de compras não encontrada.', status: 404 };
+
+        const produtosAtivos = await tx.all('SELECT id FROM produtos WHERE ativo = 1');
+        const setAtivos = new Set(produtosAtivos.map((p) => Number(p.id)));
+
+        let inseridos = 0;
+        for (const it of itensReq) {
+          const produtoId = Number(it.produtoId);
+          if (!Number.isInteger(produtoId) || !setAtivos.has(produtoId)) {
+            return { erro: `Produto ID ${it.produtoId} inválido ou inativo.`, status: 400 };
+          }
+          const qtd = it.quantidadeDesejada ? String(it.quantidadeDesejada).trim() : null;
+          await tx.run(
+            'INSERT INTO listas_compras_itens (lista_id, produto_id, quantidade_desejada, pegou, adicionado_por_nome) VALUES (?, ?, ?, 0, ?)',
+            [listaId, produtoId, qtd, adicionadoPorNome]
+          );
+          inseridos += 1;
+        }
+
+        await tx.run('UPDATE listas_compras SET atualizado_em = datetime(\'now\') WHERE id = ?', [listaId]);
+        return { sucesso: true, inseridos };
+      });
+
+      if (result.erro) {
+        return res.status(result.status).json({ erro: result.erro });
+      }
+      return res.status(201).json(result);
+    } catch (err) {
+      return next(err);
+    }
+  });
+
   // Marca/desmarca a flag "pegou" de um item da lista
   router.patch('/:id/itens/:itemId/flag', async (req, res, next) => {
     try {
