@@ -1,13 +1,21 @@
 import { Router } from 'express';
 import { normalizeProductText } from '../services/productMatcher.js';
 
+function normalizeSearch(str) {
+  return String(str ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
 export function createProdutosRouter(getDb) {
   const router = Router();
 
   router.get('/', async (req, res, next) => {
     try {
       const db = await getDb();
-      const q = String(req.query.q || '').trim();
+      const qNorm = normalizeSearch(req.query.q || '');
       const incluirInativos = req.query.incluirInativos === '1';
 
       let sql = `
@@ -24,27 +32,12 @@ export function createProdutosRouter(getDb) {
         FROM produtos p
         WHERE 1 = 1
       `;
-      const params = [];
-
       if (!incluirInativos) {
         sql += ' AND p.ativo = 1';
       }
-      if (q) {
-        sql += ` AND (
-          UPPER(p.nome_padronizado) LIKE UPPER(?)
-          OR UPPER(COALESCE(p.marca, '')) LIKE UPPER(?)
-          OR EXISTS (
-            SELECT 1 FROM produtos_descricoes_alternativas pda
-            WHERE pda.produto_id = p.id AND UPPER(pda.descricao_original) LIKE UPPER(?)
-          )
-        )`;
-        const like = `%${q}%`;
-        params.push(like, like, like);
-      }
-
       sql += ' ORDER BY p.nome_padronizado ASC';
 
-      const produtos = await db.all(sql, params);
+      const produtos = await db.all(sql);
       const alternativas = await db.all(
         'SELECT id, produto_id, descricao_original, descricao_normalizada FROM produtos_descricoes_alternativas ORDER BY id DESC'
       );
@@ -55,10 +48,18 @@ export function createProdutosRouter(getDb) {
         mapAlt.get(alt.produto_id).push(alt);
       }
 
-      const resultado = produtos.map((p) => ({
+      let resultado = produtos.map((p) => ({
         ...p,
         descricoes_alternativas: mapAlt.get(p.id) || [],
       }));
+
+      if (qNorm) {
+        resultado = resultado.filter((p) => {
+          if (normalizeSearch(p.nome_padronizado).includes(qNorm)) return true;
+          if (p.marca && normalizeSearch(p.marca).includes(qNorm)) return true;
+          return p.descricoes_alternativas.some((a) => normalizeSearch(a.descricao_original).includes(qNorm));
+        });
+      }
 
       res.json({ produtos: resultado });
     } catch (err) {

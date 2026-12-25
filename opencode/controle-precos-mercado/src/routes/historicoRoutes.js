@@ -1,37 +1,49 @@
 import { Router } from 'express';
 
+function normalizeSearch(str) {
+  return String(str ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
 export function createHistoricoRouter(getDb) {
   const router = Router();
 
-  // Pesquisa produtos e retorna os 3 últimos preços de cada um
+  // Pesquisa produtos ativos e retorna os 3 últimos preços de cada um (busca insensível a maiúsculas/acento)
   router.get('/produtos', async (req, res, next) => {
     try {
       const db = await getDb();
-      const q = String(req.query.q || '').trim();
+      const qNorm = normalizeSearch(req.query.q || '');
 
-      let sql = `
-        SELECT id, nome_padronizado, marca, peso_volume, unidade_referencia, ativo
-        FROM produtos
-        WHERE 1 = 1
-      `;
-      const params = [];
+      const todosAtivos = await db.all(
+        `SELECT id, nome_padronizado, marca, peso_volume, unidade_referencia, ativo
+         FROM produtos
+         WHERE ativo = 1
+         ORDER BY nome_padronizado ASC`
+      );
 
-      if (q) {
-        sql += ` AND (
-          UPPER(nome_padronizado) LIKE UPPER(?)
-          OR UPPER(COALESCE(marca, '')) LIKE UPPER(?)
-          OR EXISTS (
-            SELECT 1 FROM produtos_descricoes_alternativas pda
-            WHERE pda.produto_id = produtos.id AND UPPER(pda.descricao_original) LIKE UPPER(?)
-          )
-        )`;
-        const like = `%${q}%`;
-        params.push(like, like, like);
+      let produtos = todosAtivos;
+      if (qNorm) {
+        const alternativas = await db.all(
+          'SELECT produto_id, descricao_original FROM produtos_descricoes_alternativas'
+        );
+        const mapAlt = new Map();
+        for (const a of alternativas) {
+          if (!mapAlt.has(a.produto_id)) mapAlt.set(a.produto_id, []);
+          mapAlt.get(a.produto_id).push(normalizeSearch(a.descricao_original));
+        }
+
+        produtos = todosAtivos.filter((p) => {
+          if (normalizeSearch(p.nome_padronizado).includes(qNorm)) return true;
+          if (p.marca && normalizeSearch(p.marca).includes(qNorm)) return true;
+          const alts = mapAlt.get(p.id) || [];
+          return alts.some((d) => d.includes(qNorm));
+        });
       }
 
-      sql += ' ORDER BY nome_padronizado ASC LIMIT 50';
-
-      const produtos = await db.all(sql, params);
+      produtos = produtos.slice(0, 60);
 
       const resultados = await Promise.all(
         produtos.map(async (prod) => {

@@ -458,14 +458,19 @@ body {
 }
 
 .hist-card {
-  border: 1px solid var(--border);
+  border: 1px solid #cbd5e1;
   border-radius: var(--radius);
-  padding: 0.9rem;
-  background: #fcfcfd;
+  padding: 0.95rem;
+  background: #ffffff;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   gap: 0.65rem;
+}
+
+.historico-lista .hist-card:nth-child(even) {
+  background: #eef4ff;
+  border-color: #bfdbfe;
 }
 
 .hist-card h4 {
@@ -724,6 +729,23 @@ body {
 @media (max-width: 720px) {
   .historico-lista {
     grid-template-columns: 1fr;
+  }
+
+  .btn {
+    padding: 0.78rem 1.15rem;
+    font-size: 1rem;
+    min-height: 44px;
+  }
+
+  .btn-sm {
+    padding: 0.58rem 0.9rem;
+    font-size: 0.94rem;
+    min-height: 40px;
+  }
+
+  .nav-btn {
+    padding: 0.7rem 0.95rem;
+    font-size: 1rem;
   }
 
   .menu-toggle {

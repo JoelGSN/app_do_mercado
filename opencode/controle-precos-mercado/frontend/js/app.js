@@ -156,7 +156,25 @@ document.getElementById('btn-logout').addEventListener('click', async () => {
 });
 
 // ==================== NAVEGAÇÃO ====================
+function resetAllFilters() {
+  const ids = [
+    'filtro-dash-data-ini',
+    'filtro-dash-data-fim',
+    'filtro-dash-nota',
+    'filtro-dash-mercado',
+    'filtro-dash-produto',
+    'input-busca-historico',
+    'input-busca-produtos',
+    'input-filtro-prod-lista',
+  ];
+  for (const id of ids) {
+    const el = document.getElementById(id);
+    if (el) el.value = '';
+  }
+}
+
 function switchView(viewName) {
+  resetAllFilters();
   document.querySelectorAll('.view').forEach((v) => v.classList.remove('active'));
   document.querySelectorAll('.nav-btn').forEach((b) => {
     b.classList.toggle('active', b.dataset.view === viewName);

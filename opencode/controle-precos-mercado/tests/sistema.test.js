@@ -663,6 +663,20 @@ test('3. Histórico, correção manual, duplicidade, rollback e persistência p�
       method: 'DELETE',
     });
     assert.equal(resDelCopia.status, 200);
+
+    // Testa busca case-insensitive e exclusão de inativos no histórico
+    const resHistMinusculo = await authFetch(`${srv.baseUrl}/api/historico/produtos?q=arroz`);
+    const histMinusculo = await resHistMinusculo.json();
+    assert.ok(histMinusculo.produtos.some((p) => p.id === arroz.id));
+
+    await authFetch(`${srv.baseUrl}/api/produtos/${arroz.id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ativo: false }),
+    });
+    const resHistInativo = await authFetch(`${srv.baseUrl}/api/historico/produtos?q=arroz`);
+    const histInativo = await resHistInativo.json();
+    assert.equal(histInativo.produtos.some((p) => p.id === arroz.id), false);
   } finally {
     await srv.close().catch(() => {});
     await db.close().catch(() => {});
