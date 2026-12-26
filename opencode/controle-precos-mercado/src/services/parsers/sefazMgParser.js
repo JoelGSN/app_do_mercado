@@ -161,28 +161,29 @@ export function parseSefazMgNfce(rawText) {
         return true;
       });
 
-    // Normaliza casos em que "R$" e o valor total (ex: "125,80") quebraram na linha da descrição acima/abaixo
+    // Normaliza casos em que "R$" e o valor total (ex: "125,80" ou "159,30") quebraram na linha acima/abaixo
     for (let i = 0; i < rawLines.length - 2; i++) {
       const l0 = rawLines[i];
       const l1 = rawLines[i + 1];
       const l2 = rawLines[i + 2];
       if (
-        /\sR\$$/.test(l0) &&
-        /^\d+\s+.*\d+(?:[.,]\d+)?\s+[A-Za-z]{1,6}\s*R\$\s*[\d.,]+$/.test(l1) &&
-        /\s(\d{1,3}(?:\.\d{3})*,\d{2})$/.test(l2)
+        /(?:^|\s)R\$$/.test(l0) &&
+        /^\d+\s+.*\d+(?:[.,]\d+)?\s*[A-Za-z]{1,6}\s*R\$\s*[\d.,]+$/.test(l1) &&
+        /(?:^|\s)(\d{1,3}(?:\.\d{3})*,\d{2})$/.test(l2)
       ) {
-        const totalMatch = l2.match(/\s(\d{1,3}(?:\.\d{3})*,\d{2})$/);
-        rawLines[i] = l0.replace(/\sR\$$/, '').trim();
+        const totalMatch = l2.match(/(?:^|\s)(\d{1,3}(?:\.\d{3})*,\d{2})$/);
+        rawLines[i] = l0.replace(/(?:^|\s)R\$$/, '').trim();
         rawLines[i + 1] = `${l1} R$ ${totalMatch[1]}`;
         rawLines[i + 2] = l2.slice(0, l2.length - totalMatch[0].length).trim();
       }
     }
+    const cleanRawLines = rawLines.filter(Boolean);
 
     const fullTailRegex = /^(?:(.+?)\s+)?(\d+(?:[.,]\d+)?)\s*([A-Za-z]{1,6})\s*R\$\s*([\d.,]+)\s*R\$\s*([\d.,]+)$/;
-    const firstItemOrDescIdx = rawLines.findIndex(
+    const firstItemOrDescIdx = cleanRawLines.findIndex(
       (l) => fullTailRegex.test(l) || (!/^(Comercial|Unit[áa]rio|Unidade|Valor|Descri[çc][ãa]o|Quantidade|N[úu]mero)$/i.test(l) && !/^(Comercial\s+Unit[áa]rio|Unidade\s+Comercial)$/i.test(l))
     );
-    const lines = firstItemOrDescIdx >= 0 ? rawLines.slice(firstItemOrDescIdx) : [];
+    const lines = firstItemOrDescIdx >= 0 ? cleanRawLines.slice(firstItemOrDescIdx) : [];
 
     const parsedItems = [];
     let pendingBefore = [];
