@@ -211,6 +211,10 @@ function resetAllFilters() {
     'filtro-gastos-data-ini',
     'filtro-gastos-data-fim',
     'filtro-gastos-mercado',
+    'filtro-notas-data-ini',
+    'filtro-notas-data-fim',
+    'filtro-notas-nota',
+    'filtro-notas-mercado',
     'input-busca-historico',
     'input-busca-produtos',
     'input-filtro-prod-lista',
@@ -1351,13 +1355,54 @@ document.getElementById('btn-confirmar-importacao').addEventListener('click', as
 // ==================== NOTAS IMPORTADAS (EDITAR / EXCLUIR) ====================
 let notaEmEdicaoId = null;
 
+document.getElementById('form-filtro-notas').addEventListener('submit', (e) => {
+  e.preventDefault();
+  loadNotasImportadas();
+});
+
+document.getElementById('filtro-notas-mercado').addEventListener('change', () => {
+  loadNotasImportadas();
+});
+
+document.getElementById('btn-limpar-filtro-notas').addEventListener('click', () => {
+  document.getElementById('filtro-notas-data-ini').value = '';
+  document.getElementById('filtro-notas-data-fim').value = '';
+  document.getElementById('filtro-notas-nota').value = '';
+  document.getElementById('filtro-notas-mercado').value = '';
+  loadNotasImportadas();
+});
+
 async function loadNotasImportadas() {
   document.getElementById('nota-edicao-card').classList.add('hidden');
   try {
-    const data = await apiFetch('/api/notas');
+    const params = new URLSearchParams();
+    const ini = document.getElementById('filtro-notas-data-ini').value;
+    const fim = document.getElementById('filtro-notas-data-fim').value;
+    const nota = document.getElementById('filtro-notas-nota').value.trim();
+    const mercado = document.getElementById('filtro-notas-mercado').value;
+    if (ini) params.set('dataInicio', ini);
+    if (fim) params.set('dataFim', fim);
+    if (nota) params.set('nota', nota);
+    if (mercado) params.set('mercado', mercado);
+
+    const qs = params.toString();
+    const data = await apiFetch(`/api/notas${qs ? `?${qs}` : ''}`);
+
+    const resumo = data.resumo || {};
+    document.getElementById('notas-total-periodo').textContent = formatBRL(resumo.totalPeriodoCentavos || 0);
+    document.getElementById('notas-total-qtd').textContent = resumo.totalNotas ?? data.notas.length;
+    document.getElementById('notas-total-itens').textContent = resumo.totalItens ?? 0;
+
+    const selMercado = document.getElementById('filtro-notas-mercado');
+    const mercadoSel = selMercado.value;
+    selMercado.innerHTML = '<option value="">Todos os estabelecimentos</option>' +
+      (data.estabelecimentos || []).map((s) =>
+        `<option value="${s.id}" ${String(s.id) === String(mercadoSel) ? 'selected' : ''}>${escapeHtml(s.nome)}</option>`
+      ).join('');
+
     const tbody = document.getElementById('tbody-notas-importadas');
     if (!data.notas.length) {
-      tbody.innerHTML = '<tr><td colspan="6" class="empty">Nenhuma nota fiscal importada ainda.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="6" class="empty">Nenhuma nota fiscal encontrada para os filtros informados.</td></tr>';
       return;
     }
 

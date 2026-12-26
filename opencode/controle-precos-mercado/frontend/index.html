@@ -371,13 +371,53 @@
         <h2>Notas Importadas</h2>
       </div>
 
+      <div class="stats-grid">
+        <article class="stat-card">
+          <span class="stat-label">Total no período</span>
+          <strong class="stat-value" id="notas-total-periodo">R$ 0,00</strong>
+        </article>
+        <article class="stat-card">
+          <span class="stat-label">Notas no período</span>
+          <strong class="stat-value" id="notas-total-qtd">0</strong>
+        </article>
+        <article class="stat-card">
+          <span class="stat-label">Itens no período</span>
+          <strong class="stat-value" id="notas-total-itens">0</strong>
+        </article>
+      </div>
+
       <div class="card">
+        <form id="form-filtro-notas" class="dashboard-filters">
+          <label>
+            Data inicial
+            <input id="filtro-notas-data-ini" type="date" />
+          </label>
+          <label>
+            Data final
+            <input id="filtro-notas-data-fim" type="date" />
+          </label>
+          <label>
+            Nota fiscal
+            <input id="filtro-notas-nota" type="text" placeholder="Ex: 499751" />
+          </label>
+          <label>
+            Estabelecimento
+            <select id="filtro-notas-mercado">
+              <option value="">Todos os estabelecimentos</option>
+            </select>
+          </label>
+          <div class="filter-actions">
+            <button class="btn btn-primary btn-sm" type="submit">Filtrar</button>
+            <button id="btn-limpar-filtro-notas" class="btn btn-secondary btn-sm" type="button">Limpar</button>
+          </div>
+        </form>
+
         <div class="table-responsive">
           <table class="table">
             <thead>
               <tr>
                 <th>Data</th>
-                <th>Mercado</th>
+                <th>Estabelecimento</th>
                 <th>Nº / Série</th>
                 <th>Itens</th>
                 <th>Valor total</th>

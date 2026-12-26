@@ -5,31 +5,78 @@ import { parseMoneyToCents, parseQuantityToMilli } from '../utils/formatters.js'
 export function createNotasRouter(getDb) {
   const router = Router();
 
-  // Lista todas as notas importadas
-  router.get('/', async (_req, res, next) => {
+  // Lista todas as notas importadas (com filtros opcionais e somatória do período)
+  router.get('/', async (req, res, next) => {
     try {
       const db = await getDb();
-      const notas = await db.all(
-        `SELECT
-          nf.id,
-          nf.chave_acesso,
-          nf.chave_acesso_formatada,
-          nf.modelo,
-          nf.serie,
-          nf.numero,
-          nf.data_emissao,
-          nf.data_emissao_br,
-          nf.valor_total_centavos,
-          nf.supermercado_id,
-          COALESCE(s.nome_exibicao, s.razao_social) AS supermercado_nome,
-          s.razao_social,
-          s.cnpj,
-          (SELECT COUNT(*) FROM itens_nota_fiscal inf WHERE inf.nota_fiscal_id = nf.id) AS quantidade_itens
-        FROM notas_fiscais nf
-        JOIN supermercados s ON s.id = nf.supermercado_id
-        ORDER BY nf.data_emissao DESC, nf.id DESC`
-      );
-      res.json({ notas });
+      const dataInicio = String(req.query.dataInicio || '').trim();
+      const dataFim = String(req.query.dataFim || '').trim();
+      const nota = String(req.query.nota || '').trim();
+      const mercado = String(req.query.mercado || '').trim();
+
+      const where = ['1 = 1'];
+      const params = [];
+
+      if (/^\d{4}-\d{2}-\d{2}$/.test(dataInicio)) {
+        where.push('substr(nf.data_emissao, 1, 10) >= ?');
+        params.push(dataInicio);
+      }
+      if (/^\d{4}-\d{2}-\d{2}$/.test(dataFim)) {
+        where.push('substr(nf.data_emissao, 1, 10) <= ?');
+        params.push(dataFim);
+      }
+      if (nota) {
+        where.push('nf.numero LIKE ?');
+        params.push(`%${nota}%`);
+      }
+      if (mercado) {
+        if (/^\d+$/.test(mercado)) {
+          where.push('s.id = ?');
+          params.push(Number(mercado));
+        } else {
+          where.push('UPPER(COALESCE(s.nome_exibicao, s.razao_social)) LIKE UPPER(?)');
+          params.push(`%${mercado}%`);
+        }
+      }
+
+      const [notas, estabelecimentos] = await Promise.all([
+        db.all(
+          `SELECT
+            nf.id,
+            nf.chave_acesso,
+            nf.chave_acesso_formatada,
+            nf.modelo,
+            nf.serie,
+            nf.numero,
+            nf.data_emissao,
+            nf.data_emissao_br,
+            nf.valor_total_centavos,
+            nf.supermercado_id,
+            COALESCE(s.nome_exibicao, s.razao_social) AS supermercado_nome,
+            s.razao_social,
+            s.cnpj,
+            (SELECT COUNT(*) FROM itens_nota_fiscal inf WHERE inf.nota_fiscal_id = nf.id) AS quantidade_itens
+          FROM notas_fiscais nf
+          JOIN supermercados s ON s.id = nf.supermercado_id
+          WHERE ${where.join(' AND ')}
+          ORDER BY nf.data_emissao DESC, nf.id DESC`,
+          params
+        ),
+        db.all('SELECT id, COALESCE(nome_exibicao, razao_social) AS nome FROM supermercados ORDER BY nome ASC'),
+      ]);
+
+      const totalPeriodoCentavos = notas.reduce((acc, n) => acc + Number(n.valor_total_centavos || 0), 0);
+      const totalItens = notas.reduce((acc, n) => acc + Number(n.quantidade_itens || 0), 0);
+
+      res.json({
+        notas,
+        estabelecimentos,
+        resumo: {
+          totalPeriodoCentavos,
+          totalNotas: notas.length,
+          totalItens,
+        },
+      });
     } catch (err) {
       next(err);
     }
