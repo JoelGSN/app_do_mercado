@@ -768,6 +768,42 @@
     </div>
   </div>
 
+  <!-- MODAL DE VISUALIZAÇÃO DA NOTA FISCAL INTEIRA -->
+  <div id="modal-ver-nota" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-content modal-content-lg">
+      <div class="modal-header">
+        <h3 id="modal-ver-nota-titulo">Detalhes da Nota Fiscal</h3>
+        <button class="modal-close" id="btn-fechar-modal-ver-nota" type="button" aria-label="Fechar">✕</button>
+      </div>
+
+      <div id="ver-nota-resumo" class="nf-view-summary"></div>
+
+      <div class="table-responsive" style="max-height: 52vh; overflow-y: auto;">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Descrição na NF</th>
+              <th>Produto associado</th>
+              <th>Qtd.</th>
+              <th>Unitário</th>
+              <th>Total</th>
+            </tr>
+          </thead>
+          <tbody id="tbody-ver-nota-itens"></tbody>
+        </table>
+      </div>
+
+      <div class="modal-actions" style="justify-content: space-between; align-items: center; margin-top: 0.9rem;">
+        <span id="ver-nota-rodape-info" class="help-text" style="margin: 0;"></span>
+        <div class="filter-actions">
+          <button class="btn btn-secondary" id="btn-ver-para-editar-nota" type="button">Editar Nota</button>
+          <button class="btn btn-primary" id="btn-cancelar-modal-ver-nota" type="button">Fechar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script src="/js/app.js" type="module"></script>
 </body>
 

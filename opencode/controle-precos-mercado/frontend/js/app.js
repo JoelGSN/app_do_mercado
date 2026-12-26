@@ -1414,11 +1414,18 @@ async function loadNotasImportadas() {
         <td>${Number(n.quantidade_itens || 0)}</td>
         <td>${escapeHtml(formatBRL(n.valor_total_centavos))}</td>
         <td>
-          <button class="btn btn-secondary btn-sm btn-editar-nota" data-id="${n.id}" type="button">Editar</button>
-          <button class="btn btn-danger btn-sm btn-excluir-nota" data-id="${n.id}" data-num="${escapeHtml(n.numero)}" type="button">Excluir</button>
+          <div class="filter-actions">
+            <button class="btn btn-primary btn-sm btn-ver-nota" data-id="${n.id}" type="button">Ver NF</button>
+            <button class="btn btn-secondary btn-sm btn-editar-nota" data-id="${n.id}" type="button">Editar</button>
+            <button class="btn btn-danger btn-sm btn-excluir-nota" data-id="${n.id}" data-num="${escapeHtml(n.numero)}" type="button">Excluir</button>
+          </div>
         </td>
       </tr>
     `).join('');
+
+    tbody.querySelectorAll('.btn-ver-nota').forEach((btn) => {
+      btn.addEventListener('click', () => abrirVisualizacaoNota(Number(btn.dataset.id)));
+    });
 
     tbody.querySelectorAll('.btn-editar-nota').forEach((btn) => {
       btn.addEventListener('click', () => abrirEdicaoNota(Number(btn.dataset.id)));
@@ -1427,6 +1434,80 @@ async function loadNotasImportadas() {
     tbody.querySelectorAll('.btn-excluir-nota').forEach((btn) => {
       btn.addEventListener('click', () => excluirNotaPorId(Number(btn.dataset.id), btn.dataset.num));
     });
+  } catch (err) {
+    showAlert(err.message, 'error');
+  }
+}
+
+let notaVisualizadaId = null;
+
+function fecharModalVerNota() {
+  notaVisualizadaId = null;
+  document.getElementById('modal-ver-nota').classList.add('hidden');
+}
+
+document.getElementById('btn-fechar-modal-ver-nota').addEventListener('click', fecharModalVerNota);
+document.getElementById('btn-cancelar-modal-ver-nota').addEventListener('click', fecharModalVerNota);
+document.getElementById('modal-ver-nota').addEventListener('click', (e) => {
+  if (e.target.id === 'modal-ver-nota') fecharModalVerNota();
+});
+document.getElementById('btn-ver-para-editar-nota').addEventListener('click', () => {
+  const id = notaVisualizadaId;
+  fecharModalVerNota();
+  if (id) abrirEdicaoNota(id);
+});
+
+async function abrirVisualizacaoNota(notaId) {
+  try {
+    const { nota, itens } = await apiFetch(`/api/notas/${notaId}`);
+    notaVisualizadaId = notaId;
+
+    document.getElementById('modal-ver-nota-titulo').textContent =
+      `NFC-e Nº ${nota.numero} (Série ${nota.serie})`;
+
+    document.getElementById('ver-nota-resumo').innerHTML = `
+      <div class="nf-view-grid">
+        <div class="nf-view-field">
+          <span class="nf-view-label">Estabelecimento</span>
+          <strong class="nf-view-value">${escapeHtml(nota.supermercado_nome)}</strong>
+          <small style="color: var(--muted);">${escapeHtml(nota.razao_social)} • CNPJ: ${escapeHtml(nota.cnpj || '-')}</small>
+        </div>
+        <div class="nf-view-field">
+          <span class="nf-view-label">Data de Emissão</span>
+          <strong class="nf-view-value">${escapeHtml(nota.data_emissao_br)}</strong>
+          <small style="color: var(--muted);">Modelo ${escapeHtml(nota.modelo || '65')} • Série ${escapeHtml(nota.serie)}</small>
+        </div>
+        <div class="nf-view-field">
+          <span class="nf-view-label">Valor Total da Nota</span>
+          <span class="nf-view-total">${escapeHtml(formatBRL(nota.valor_total_centavos))}</span>
+          <small style="color: var(--muted);">${itens.length} ${itens.length === 1 ? 'item' : 'itens'}</small>
+        </div>
+      </div>
+      <div class="nf-view-chave">
+        <strong>Chave de acesso:</strong> ${escapeHtml(nota.chave_acesso_formatada || nota.chave_acesso || '-')}
+      </div>
+    `;
+
+    const tbody = document.getElementById('tbody-ver-nota-itens');
+    if (!itens.length) {
+      tbody.innerHTML = '<tr><td colspan="6" class="empty">Nenhum item registrado nesta nota.</td></tr>';
+    } else {
+      tbody.innerHTML = itens.map((it) => `
+        <tr>
+          <td class="nowrap">${Number(it.numero_item)}</td>
+          <td>${escapeHtml(it.descricao_original)}</td>
+          <td><strong>${escapeHtml(it.produto_nome)}</strong></td>
+          <td class="nowrap">${escapeHtml(it.quantidade_texto)} ${escapeHtml(it.unidade_comercial)}</td>
+          <td class="nowrap">${escapeHtml(formatBRL(it.valor_unitario_centavos))}</td>
+          <td class="nowrap"><strong>${escapeHtml(formatBRL(it.valor_total_centavos))}</strong></td>
+        </tr>
+      `).join('');
+    }
+
+    document.getElementById('ver-nota-rodape-info').textContent =
+      `${itens.length} ${itens.length === 1 ? 'item listado' : 'itens listados'} • Total: ${formatBRL(nota.valor_total_centavos)}`;
+
+    document.getElementById('modal-ver-nota').classList.remove('hidden');
   } catch (err) {
     showAlert(err.message, 'error');
   }
