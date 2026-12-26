@@ -15,7 +15,7 @@
         <span class="brand-icon" aria-hidden="true">🛒</span>
         <div>
           <h1>Controle de Preços</h1>
-          <p class="brand-sub">Histórico real de supermercado (NFC-e)</p>
+          <p class="brand-sub">Histórico real de compras (NFC-e)</p>
         </div>
       </div>
       <div class="topbar-actions">
@@ -34,7 +34,7 @@
       <button class="nav-btn" data-view="notas" type="button">Notas Importadas</button>
       <button class="nav-btn" data-view="historico" type="button">Histórico de Produtos</button>
       <button class="nav-btn" data-view="produtos" type="button">Cadastro de Produtos</button>
-      <button class="nav-btn" data-view="supermercados" type="button">Cadastro de Supermercados</button>
+      <button class="nav-btn" data-view="supermercados" type="button">Cadastro de Estabelecimentos</button>
       <button class="nav-btn" data-view="usuarios" type="button">Usuários</button>
     </nav>
   </header>
@@ -109,7 +109,7 @@
           <strong class="stat-value" id="stat-produtos">0</strong>
         </article>
         <article class="stat-card">
-          <span class="stat-label">Supermercados cadastrados</span>
+          <span class="stat-label">Estabelecimentos cadastrados</span>
           <strong class="stat-value" id="stat-supermercados">0</strong>
         </article>
       </div>
@@ -133,9 +133,9 @@
             <input id="filtro-dash-nota" type="text" placeholder="Ex: 499751" />
           </label>
           <label>
-            Mercado
+            Estabelecimento
             <select id="filtro-dash-mercado">
-              <option value="">Todos os mercados</option>
+              <option value="">Todos os estabelecimentos</option>
             </select>
           </label>
           <label>
@@ -154,7 +154,7 @@
               <tr>
                 <th>Data</th>
                 <th>Nota</th>
-                <th>Supermercado</th>
+                <th>Estabelecimento</th>
                 <th>Produto</th>
                 <th>Qtd</th>
                 <th>Preço unitário</th>
@@ -203,9 +203,9 @@
             <input id="filtro-gastos-data-fim" type="date" />
           </label>
           <label>
-            Mercado
+            Estabelecimento
             <select id="filtro-gastos-mercado">
-              <option value="">Todos os mercados</option>
+              <option value="">Todos os estabelecimentos</option>
             </select>
           </label>
           <div class="filter-actions">
@@ -219,8 +219,8 @@
             <thead>
               <tr>
                 <th>Data</th>
+                <th>Estabelecimento</th>
                 <th>Qtd. de Notas</th>
-                <th>Supermercados</th>
                 <th>Total do Dia</th>
               </tr>
             </thead>
@@ -530,11 +530,11 @@
       </div>
     </section>
 
-    <!-- 5. CADASTRO DE SUPERMERCADOS -->
+    <!-- 5. CADASTRO DE ESTABELECIMENTOS -->
     <section id="view-supermercados" class="view">
       <div class="section-header">
-        <h2>Cadastro de Supermercados</h2>
-        <button id="btn-novo-supermercado" class="btn btn-primary" type="button">+ Novo Supermercado</button>
+        <h2>Cadastro de Estabelecimentos</h2>
+        <button id="btn-novo-supermercado" class="btn btn-primary" type="button">+ Novo Estabelecimento</button>
       </div>
 
       <div class="card">

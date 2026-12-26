@@ -293,10 +293,10 @@ async function loadDashboard() {
     document.getElementById('stat-produtos').textContent = data.totais.produtosCadastrados;
     document.getElementById('stat-supermercados').textContent = data.totais.supermercadosCadastrados;
 
-    // Atualiza opções de supermercados preservando a seleção atual
+    // Atualiza opções de estabelecimentos preservando a seleção atual
     const selMercado = document.getElementById('filtro-dash-mercado');
     const mercadoSelecionado = selMercado.value;
-    selMercado.innerHTML = '<option value="">Todos os mercados</option>' +
+    selMercado.innerHTML = '<option value="">Todos os estabelecimentos</option>' +
       (data.supermercados || []).map((s) =>
         `<option value="${s.id}" ${String(s.id) === String(mercadoSelecionado) ? 'selected' : ''}>${escapeHtml(s.nome)}</option>`
       ).join('');
@@ -362,8 +362,8 @@ async function loadGastosPorDia() {
 
     const selMercado = document.getElementById('filtro-gastos-mercado');
     const mercadoSel = selMercado.value;
-    selMercado.innerHTML = '<option value="">Todos os mercados</option>' +
-      (data.supermercados || []).map((s) =>
+    selMercado.innerHTML = '<option value="">Todos os estabelecimentos</option>' +
+      (data.estabelecimentos || []).map((s) =>
         `<option value="${s.id}" ${String(s.id) === String(mercadoSel) ? 'selected' : ''}>${escapeHtml(s.nome)}</option>`
       ).join('');
 
@@ -376,8 +376,8 @@ async function loadGastosPorDia() {
     tbody.innerHTML = data.dias.map((d) => `
       <tr>
         <td class="nowrap"><strong>${escapeHtml(d.data_br)}</strong></td>
+        <td>${escapeHtml(d.estabelecimento_nome || '-')}</td>
         <td class="nowrap">${Number(d.quantidade_notas || 0)}</td>
-        <td>${escapeHtml(d.mercados || '-')}</td>
         <td class="nowrap"><strong>${escapeHtml(formatBRL(d.total_dia_centavos))}</strong></td>
       </tr>
     `).join('');
@@ -1825,7 +1825,7 @@ async function loadSupermercados() {
 document.getElementById('btn-novo-supermercado').addEventListener('click', () => abrirModalSupermercado());
 
 function abrirModalSupermercado(sup = null) {
-  document.getElementById('modal-supermercado-titulo').textContent = sup ? 'Editar Supermercado' : 'Cadastrar Supermercado';
+  document.getElementById('modal-supermercado-titulo').textContent = sup ? 'Editar Estabelecimento' : 'Cadastrar Estabelecimento';
   document.getElementById('sup-id').value = sup ? sup.id : '';
   document.getElementById('sup-cnpj').value = sup ? formatCnpj(sup.cnpj) : '';
   document.getElementById('sup-cnpj').disabled = Boolean(sup);

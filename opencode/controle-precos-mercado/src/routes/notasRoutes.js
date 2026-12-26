@@ -64,19 +64,20 @@ export function createNotasRouter(getDb) {
         }
       }
 
-      const [dias, supermercados] = await Promise.all([
+      const [dias, estabelecimentos] = await Promise.all([
         db.all(
           `SELECT
             substr(nf.data_emissao, 1, 10) AS data_iso,
             nf.data_emissao_br AS data_br,
+            s.id AS estabelecimento_id,
+            COALESCE(s.nome_exibicao, s.razao_social) AS estabelecimento_nome,
             COUNT(nf.id) AS quantidade_notas,
-            GROUP_CONCAT(DISTINCT COALESCE(s.nome_exibicao, s.razao_social)) AS mercados,
             COALESCE(SUM(nf.valor_total_centavos), 0) AS total_dia_centavos
           FROM notas_fiscais nf
           JOIN supermercados s ON s.id = nf.supermercado_id
           WHERE ${where.join(' AND ')}
-          GROUP BY substr(nf.data_emissao, 1, 10), nf.data_emissao_br
-          ORDER BY data_iso DESC`,
+          GROUP BY substr(nf.data_emissao, 1, 10), nf.data_emissao_br, s.id, COALESCE(s.nome_exibicao, s.razao_social)
+          ORDER BY data_iso DESC, estabelecimento_nome ASC`,
           params
         ),
         db.all('SELECT id, COALESCE(nome_exibicao, razao_social) AS nome FROM supermercados ORDER BY nome ASC'),
@@ -84,14 +85,15 @@ export function createNotasRouter(getDb) {
 
       const totalPeriodoCentavos = dias.reduce((acc, d) => acc + Number(d.total_dia_centavos || 0), 0);
       const totalNotas = dias.reduce((acc, d) => acc + Number(d.quantidade_notas || 0), 0);
+      const diasDistintos = new Set(dias.map((d) => d.data_iso)).size;
 
       res.json({
         dias,
-        supermercados,
+        estabelecimentos,
         resumo: {
           totalPeriodoCentavos,
           totalNotas,
-          totalDias: dias.length,
+          totalDias: diasDistintos,
         },
       });
     } catch (err) {
