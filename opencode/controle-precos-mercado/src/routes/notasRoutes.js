@@ -35,6 +35,70 @@ export function createNotasRouter(getDb) {
     }
   });
 
+  // Resumo de gasto total por dia (agrupado pelas notas fiscais importadas)
+  router.get('/gastos-por-dia', async (req, res, next) => {
+    try {
+      const db = await getDb();
+      const dataInicio = String(req.query.dataInicio || '').trim();
+      const dataFim = String(req.query.dataFim || '').trim();
+      const mercado = String(req.query.mercado || '').trim();
+
+      const where = ['1 = 1'];
+      const params = [];
+
+      if (/^\d{4}-\d{2}-\d{2}$/.test(dataInicio)) {
+        where.push('substr(nf.data_emissao, 1, 10) >= ?');
+        params.push(dataInicio);
+      }
+      if (/^\d{4}-\d{2}-\d{2}$/.test(dataFim)) {
+        where.push('substr(nf.data_emissao, 1, 10) <= ?');
+        params.push(dataFim);
+      }
+      if (mercado) {
+        if (/^\d+$/.test(mercado)) {
+          where.push('s.id = ?');
+          params.push(Number(mercado));
+        } else {
+          where.push('UPPER(COALESCE(s.nome_exibicao, s.razao_social)) LIKE UPPER(?)');
+          params.push(`%${mercado}%`);
+        }
+      }
+
+      const [dias, supermercados] = await Promise.all([
+        db.all(
+          `SELECT
+            substr(nf.data_emissao, 1, 10) AS data_iso,
+            nf.data_emissao_br AS data_br,
+            COUNT(nf.id) AS quantidade_notas,
+            GROUP_CONCAT(DISTINCT COALESCE(s.nome_exibicao, s.razao_social)) AS mercados,
+            COALESCE(SUM(nf.valor_total_centavos), 0) AS total_dia_centavos
+          FROM notas_fiscais nf
+          JOIN supermercados s ON s.id = nf.supermercado_id
+          WHERE ${where.join(' AND ')}
+          GROUP BY substr(nf.data_emissao, 1, 10), nf.data_emissao_br
+          ORDER BY data_iso DESC`,
+          params
+        ),
+        db.all('SELECT id, COALESCE(nome_exibicao, razao_social) AS nome FROM supermercados ORDER BY nome ASC'),
+      ]);
+
+      const totalPeriodoCentavos = dias.reduce((acc, d) => acc + Number(d.total_dia_centavos || 0), 0);
+      const totalNotas = dias.reduce((acc, d) => acc + Number(d.quantidade_notas || 0), 0);
+
+      res.json({
+        dias,
+        supermercados,
+        resumo: {
+          totalPeriodoCentavos,
+          totalNotas,
+          totalDias: dias.length,
+        },
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   // Detalhes de uma nota importada com seus itens
   router.get('/:id', async (req, res, next) => {
     try {

@@ -208,6 +208,9 @@ function resetAllFilters() {
     'filtro-dash-nota',
     'filtro-dash-mercado',
     'filtro-dash-produto',
+    'filtro-gastos-data-ini',
+    'filtro-gastos-data-fim',
+    'filtro-gastos-mercado',
     'input-busca-historico',
     'input-busca-produtos',
     'input-filtro-prod-lista',
@@ -228,6 +231,7 @@ function switchView(viewName) {
   document.getElementById('main-nav').classList.remove('open');
 
   if (viewName === 'dashboard') loadDashboard();
+  if (viewName === 'gastos') loadGastosPorDia();
   if (viewName === 'listas') loadListasCompras();
   if (viewName === 'notas') loadNotasImportadas();
   if (viewName === 'historico') loadHistoricoLista();
@@ -315,6 +319,66 @@ async function loadDashboard() {
         <td class="nowrap">${escapeHtml(c.quantidade_texto)} ${escapeHtml(c.unidade_comercial)}</td>
         <td class="nowrap">${escapeHtml(formatBRL(c.preco_unitario_centavos))}</td>
         <td class="nowrap">${escapeHtml(formatBRL(c.preco_total_centavos))}</td>
+      </tr>
+    `).join('');
+  } catch (err) {
+    showAlert(err.message, 'error');
+  }
+}
+
+// ==================== GASTOS POR DIA ====================
+document.getElementById('form-filtro-gastos').addEventListener('submit', (e) => {
+  e.preventDefault();
+  loadGastosPorDia();
+});
+
+document.getElementById('filtro-gastos-mercado').addEventListener('change', () => {
+  loadGastosPorDia();
+});
+
+document.getElementById('btn-limpar-filtro-gastos').addEventListener('click', () => {
+  document.getElementById('filtro-gastos-data-ini').value = '';
+  document.getElementById('filtro-gastos-data-fim').value = '';
+  document.getElementById('filtro-gastos-mercado').value = '';
+  loadGastosPorDia();
+});
+
+async function loadGastosPorDia() {
+  try {
+    const params = new URLSearchParams();
+    const ini = document.getElementById('filtro-gastos-data-ini').value;
+    const fim = document.getElementById('filtro-gastos-data-fim').value;
+    const mercado = document.getElementById('filtro-gastos-mercado').value;
+    if (ini) params.set('dataInicio', ini);
+    if (fim) params.set('dataFim', fim);
+    if (mercado) params.set('mercado', mercado);
+
+    const qs = params.toString();
+    const data = await apiFetch(`/api/notas/gastos-por-dia${qs ? `?${qs}` : ''}`);
+
+    document.getElementById('gastos-total-periodo').textContent = formatBRL(data.resumo.totalPeriodoCentavos);
+    document.getElementById('gastos-total-dias').textContent = data.resumo.totalDias;
+    document.getElementById('gastos-total-notas').textContent = data.resumo.totalNotas;
+
+    const selMercado = document.getElementById('filtro-gastos-mercado');
+    const mercadoSel = selMercado.value;
+    selMercado.innerHTML = '<option value="">Todos os mercados</option>' +
+      (data.supermercados || []).map((s) =>
+        `<option value="${s.id}" ${String(s.id) === String(mercadoSel) ? 'selected' : ''}>${escapeHtml(s.nome)}</option>`
+      ).join('');
+
+    const tbody = document.getElementById('tbody-gastos-dia');
+    if (!data.dias.length) {
+      tbody.innerHTML = '<tr><td colspan="4" class="empty">Nenhum gasto encontrado para o período informado.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = data.dias.map((d) => `
+      <tr>
+        <td class="nowrap"><strong>${escapeHtml(d.data_br)}</strong></td>
+        <td class="nowrap">${Number(d.quantidade_notas || 0)}</td>
+        <td>${escapeHtml(d.mercados || '-')}</td>
+        <td class="nowrap"><strong>${escapeHtml(formatBRL(d.total_dia_centavos))}</strong></td>
       </tr>
     `).join('');
   } catch (err) {
@@ -553,7 +617,7 @@ function renderChecklistItens(itens) {
     const qtdNum = parseQtdListaNumero(it.quantidade_desejada);
     const ultimoPreco = it.ultimosPrecos && it.ultimosPrecos.length ? it.ultimosPrecos[0] : null;
     const precoBase = ultimoPreco ? Number(ultimoPreco.preco_unitario_centavos || 0) : null;
-    const precoHoje = it.preco_atual_centavos !== null && it.preco_atual_centavos !== undefined
+    const precoHoje = it.preco_atual_centavos !== null && it.preco_atual_centavos !== undefined && Number(it.preco_atual_centavos) > 0
       ? Number(it.preco_atual_centavos)
       : null;
 
@@ -590,7 +654,7 @@ function renderChecklistItens(itens) {
     const qtdNum = parseQtdListaNumero(it.quantidade_desejada);
     const ultimos = it.ultimosPrecos || [];
     const ultimoPreco = ultimos.length ? ultimos[0] : null;
-    const precoHoje = it.preco_atual_centavos !== null && it.preco_atual_centavos !== undefined
+    const precoHoje = it.preco_atual_centavos !== null && it.preco_atual_centavos !== undefined && Number(it.preco_atual_centavos) > 0
       ? Number(it.preco_atual_centavos)
       : null;
 
@@ -599,7 +663,7 @@ function renderChecklistItens(itens) {
 
     if (!vaiLevar) {
       estimadoHtml = '<span class="badge badge-danger">Não levar (fora do total)</span>';
-    } else if (precoHoje !== null) {
+    } else if (precoHoje !== null && precoHoje > 0) {
       const subReal = Math.round(qtdNum * precoHoje);
       const qtdFormatada = String(qtdNum).replace('.', ',');
       estimadoHtml = `<span class="badge badge-success">Hoje: ${escapeHtml(formatBRL(subReal))} (${escapeHtml(qtdFormatada)} × ${escapeHtml(formatBRL(precoHoje))})</span>`;

@@ -28,6 +28,7 @@
     </div>
     <nav id="main-nav" class="nav" aria-label="Menu principal">
       <button class="nav-btn active" data-view="dashboard" type="button">Relatório</button>
+      <button class="nav-btn" data-view="gastos" type="button">Gastos por Dia</button>
       <button class="nav-btn" data-view="listas" type="button">Lista de Compras</button>
       <button class="nav-btn" data-view="importar" type="button">Importar Nota Fiscal</button>
       <button class="nav-btn" data-view="notas" type="button">Notas Importadas</button>
@@ -165,6 +166,65 @@
                 <td colspan="7" class="empty">Carregando...</td>
               </tr>
             </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 1A. GASTOS POR DIA -->
+    <section id="view-gastos" class="view">
+      <div class="section-header">
+        <h2>Gastos por Dia</h2>
+      </div>
+
+      <div class="stats-grid">
+        <article class="stat-card">
+          <span class="stat-label">Total gasto no período</span>
+          <strong class="stat-value" id="gastos-total-periodo">R$ 0,00</strong>
+        </article>
+        <article class="stat-card">
+          <span class="stat-label">Dias com compras</span>
+          <strong class="stat-value" id="gastos-total-dias">0</strong>
+        </article>
+        <article class="stat-card">
+          <span class="stat-label">Notas fiscais no período</span>
+          <strong class="stat-value" id="gastos-total-notas">0</strong>
+        </article>
+      </div>
+
+      <div class="card">
+        <form id="form-filtro-gastos" class="dashboard-filters">
+          <label>
+            Data inicial
+            <input id="filtro-gastos-data-ini" type="date" />
+          </label>
+          <label>
+            Data final
+            <input id="filtro-gastos-data-fim" type="date" />
+          </label>
+          <label>
+            Mercado
+            <select id="filtro-gastos-mercado">
+              <option value="">Todos os mercados</option>
+            </select>
+          </label>
+          <div class="filter-actions">
+            <button class="btn btn-primary btn-sm" type="submit">Filtrar</button>
+            <button id="btn-limpar-filtro-gastos" class="btn btn-secondary btn-sm" type="button">Limpar</button>
+          </div>
+        </form>
+
+        <div class="table-responsive">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Data</th>
+                <th>Qtd. de Notas</th>
+                <th>Supermercados</th>
+                <th>Total do Dia</th>
+              </tr>
+            </thead>
+            <tbody id="tbody-gastos-dia"></tbody>
           </table>
         </div>
       </div>

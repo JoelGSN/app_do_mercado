@@ -410,9 +410,12 @@ export function createListasRouter(getDb) {
 
       const raw = req.body?.precoAtual;
       const limpar = raw === null || raw === undefined || String(raw).trim() === '';
-      const precoAtualCentavos = limpar ? null : parseMoneyToCents(raw);
+      let precoAtualCentavos = limpar ? null : parseMoneyToCents(raw);
       if (!limpar && (precoAtualCentavos === null || precoAtualCentavos < 0)) {
         return res.status(400).json({ erro: 'Preço atual inválido.' });
+      }
+      if (precoAtualCentavos === 0) {
+        precoAtualCentavos = null;
       }
 
       const info = await db.run(

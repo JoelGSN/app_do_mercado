@@ -571,6 +571,13 @@ test('3. Histórico, correção manual, duplicidade, rollback e persistência p�
     assert.equal(dashFiltro.ultimasCompras.length, 1);
     assert.equal(dashFiltro.ultimasCompras[0].nota_numero, '3');
 
+    // Testa Gastos por Dia
+    const resGastos = await authFetch(`${srv.baseUrl}/api/notas/gastos-por-dia`);
+    assert.equal(resGastos.status, 200);
+    const gastosData = await resGastos.json();
+    assert.equal(gastosData.dias.length, 3);
+    assert.equal(gastosData.resumo.totalNotas, 3);
+
     // Testa Lista de Compras: criar lista, adicionar item existente com histórico, cadastrar novo produto e usar flags
     const resNovaLista = await authFetch(`${srv.baseUrl}/api/listas`, {
       method: 'POST',
