@@ -787,7 +787,7 @@ function renderChecklistItens(itens) {
     });
   });
 
-  box.querySelectorAll('.input-qtd-inline').forEach((inp) => {
+  box.querySelectorAll('.input-qtd-inline:not(.input-preco-hoje)').forEach((inp) => {
     inp.addEventListener('change', async (e) => {
       const itemId = Number(e.target.dataset.itemId);
       const quantidadeDesejada = e.target.value.trim();
