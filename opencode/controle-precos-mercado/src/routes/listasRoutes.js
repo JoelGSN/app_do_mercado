@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { normalizeProductText } from '../services/productMatcher.js';
+import { parseMoneyToCents } from '../utils/formatters.js';
 
 async function buscarUltimosPrecosProduto(db, produtoId) {
   return db.all(
@@ -94,6 +95,7 @@ export function createListasRouter(getDb) {
           lci.quantidade_desejada,
           lci.pegou,
           COALESCE(lci.levar, 1) AS levar,
+          lci.preco_atual_centavos,
           lci.adicionado_por_nome,
           p.nome_padronizado,
           p.marca,
@@ -243,7 +245,7 @@ export function createListasRouter(getDb) {
       const item = await db.get(
         `SELECT
           lci.id, lci.lista_id, lci.produto_id, lci.quantidade_desejada, lci.pegou,
-          COALESCE(lci.levar, 1) AS levar, lci.adicionado_por_nome,
+          COALESCE(lci.levar, 1) AS levar, lci.preco_atual_centavos, lci.adicionado_por_nome,
           p.nome_padronizado, p.marca, p.peso_volume, p.unidade_referencia, p.secao
          FROM listas_compras_itens lci
          JOIN produtos p ON p.id = lci.produto_id
@@ -396,6 +398,38 @@ export function createListasRouter(getDb) {
     }
   });
 
+  // Atualiza o preço atual observado na prateleira para comparação e total real do carrinho
+  router.patch('/:id/itens/:itemId/preco-atual', async (req, res, next) => {
+    try {
+      const db = await getDb();
+      const listaId = Number(req.params.id);
+      const itemId = Number(req.params.itemId);
+      if (!Number.isInteger(listaId) || !Number.isInteger(itemId)) {
+        return res.status(400).json({ erro: 'IDs inválidos.' });
+      }
+
+      const raw = req.body?.precoAtual;
+      const limpar = raw === null || raw === undefined || String(raw).trim() === '';
+      const precoAtualCentavos = limpar ? null : parseMoneyToCents(raw);
+      if (!limpar && (precoAtualCentavos === null || precoAtualCentavos < 0)) {
+        return res.status(400).json({ erro: 'Preço atual inválido.' });
+      }
+
+      const info = await db.run(
+        'UPDATE listas_compras_itens SET preco_atual_centavos = ? WHERE id = ? AND lista_id = ?',
+        [precoAtualCentavos, itemId, listaId]
+      );
+      if (info.changes === 0) {
+        return res.status(404).json({ erro: 'Item da lista não encontrado.' });
+      }
+
+      await db.run('UPDATE listas_compras SET atualizado_em = datetime(\'now\') WHERE id = ?', [listaId]);
+      return res.json({ sucesso: true, precoAtualCentavos });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
   // Desmarca todas as flags da lista para reutilização
   router.post('/:id/desmarcar-todas', async (req, res, next) => {
     try {
@@ -404,7 +438,7 @@ export function createListasRouter(getDb) {
       if (!Number.isInteger(listaId)) {
         return res.status(400).json({ erro: 'ID de lista inválido.' });
       }
-      await db.run('UPDATE listas_compras_itens SET pegou = 0 WHERE lista_id = ?', [listaId]);
+      await db.run('UPDATE listas_compras_itens SET pegou = 0, preco_atual_centavos = NULL WHERE lista_id = ?', [listaId]);
       await db.run('UPDATE listas_compras SET atualizado_em = datetime(\'now\') WHERE id = ?', [listaId]);
       return res.json({ sucesso: true });
     } catch (err) {

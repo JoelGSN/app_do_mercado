@@ -326,6 +326,10 @@ async function loadDashboard() {
 let listaAbertaId = null;
 let listaAbertaObj = null;
 let listaAbertaItensAtuais = [];
+let filtroListaModo = 'TODOS';
+let filtroListaTexto = '';
+const secoesRecolhidasSet = new Set();
+const precosExpandidosSet = new Set();
 const selecaoMassaMap = new Map(); // produtoId -> quantidadeDesejada
 
 function renderListaCards(listas, containerId, emptyMsg) {
@@ -482,6 +486,14 @@ async function abrirListaCompras(listaId) {
     listaAbertaId = listaId;
     listaAbertaObj = listaResp.lista;
     listaAbertaItensAtuais = listaResp.itens || [];
+    filtroListaModo = 'TODOS';
+    filtroListaTexto = '';
+    secoesRecolhidasSet.clear();
+    precosExpandidosSet.clear();
+    document.getElementById('input-busca-na-lista').value = '';
+    document.querySelectorAll('.btn-filtro-lista').forEach((b) => {
+      b.classList.toggle('active', b.dataset.filtro === 'TODOS');
+    });
 
     document.getElementById('listas-overview').classList.add('hidden');
     document.getElementById('lista-detalhe-card').classList.remove('hidden');
@@ -519,50 +531,114 @@ function renderChecklistItens(itens) {
     (naoLevarCount > 0 ? ` (${naoLevarCount} marcado(s) como Não levar)` : '');
 
   const resumoBox = document.getElementById('lista-resumo-estimado');
+  const controlesBox = document.getElementById('lista-controles-visuais');
   const box = document.getElementById('lista-itens-checklist');
   if (!itens.length) {
     resumoBox.classList.add('hidden');
+    controlesBox.classList.add('hidden');
     box.innerHTML = '<p class="help-text">Lista vazia. Adicione produtos cadastrados ou cadastre um novo produto acima.</p>';
     return;
   }
+  controlesBox.classList.remove('hidden');
 
   let totalAproximadoCentavos = 0;
-  let totalPegosCentavos = 0;
+  let totalPegosEstimadoCentavos = 0;
+  let totalCarrinhoRealCentavos = 0;
   let itensSemPreco = 0;
+
+  // Calcula totais gerais sobre todos os itens da lista (independente do filtro visual)
+  for (const it of itens) {
+    const vaiLevar = Number(it.levar ?? 1) !== 0;
+    if (!vaiLevar) continue;
+    const qtdNum = parseQtdListaNumero(it.quantidade_desejada);
+    const ultimoPreco = it.ultimosPrecos && it.ultimosPrecos.length ? it.ultimosPrecos[0] : null;
+    const precoBase = ultimoPreco ? Number(ultimoPreco.preco_unitario_centavos || 0) : null;
+    const precoHoje = it.preco_atual_centavos !== null && it.preco_atual_centavos !== undefined
+      ? Number(it.preco_atual_centavos)
+      : null;
+
+    if (precoBase !== null) {
+      const subEst = Math.round(qtdNum * precoBase);
+      totalAproximadoCentavos += subEst;
+      if (it.pegou) totalPegosEstimadoCentavos += subEst;
+    } else if (precoHoje === null) {
+      itensSemPreco += 1;
+    }
+
+    if (it.pegou) {
+      const unitUsado = precoHoje !== null ? precoHoje : (precoBase || 0);
+      totalCarrinhoRealCentavos += Math.round(qtdNum * unitUsado);
+    }
+  }
+
+  // Aplica filtro visual (Todos / Só o que falta / Pegos / Não levar + busca texto)
+  const termoNorm = filtroListaTexto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  const itensFiltrados = itens.filter((it) => {
+    const vaiLevar = Number(it.levar ?? 1) !== 0;
+    if (filtroListaModo === 'PENDENTES' && (!vaiLevar || it.pegou)) return false;
+    if (filtroListaModo === 'PEGOS' && (!vaiLevar || !it.pegou)) return false;
+    if (filtroListaModo === 'NAO_LEVAR' && vaiLevar) return false;
+    if (termoNorm) {
+      const nomeNorm = String(it.nome_padronizado || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+      if (!nomeNorm.includes(termoNorm)) return false;
+    }
+    return true;
+  });
 
   const renderItemChecklist = (it) => {
     const vaiLevar = Number(it.levar ?? 1) !== 0;
     const qtdNum = parseQtdListaNumero(it.quantidade_desejada);
-    const ultimoPreco = it.ultimosPrecos && it.ultimosPrecos.length ? it.ultimosPrecos[0] : null;
+    const ultimos = it.ultimosPrecos || [];
+    const ultimoPreco = ultimos.length ? ultimos[0] : null;
+    const precoHoje = it.preco_atual_centavos !== null && it.preco_atual_centavos !== undefined
+      ? Number(it.preco_atual_centavos)
+      : null;
+
     let estimadoHtml = '<span class="badge badge-neutral">Sem preço base</span>';
+    let comparacaoHtml = '';
 
     if (!vaiLevar) {
       estimadoHtml = '<span class="badge badge-danger">Não levar (fora do total)</span>';
+    } else if (precoHoje !== null) {
+      const subReal = Math.round(qtdNum * precoHoje);
+      const qtdFormatada = String(qtdNum).replace('.', ',');
+      estimadoHtml = `<span class="badge badge-success">Hoje: ${escapeHtml(formatBRL(subReal))} (${escapeHtml(qtdFormatada)} × ${escapeHtml(formatBRL(precoHoje))})</span>`;
+
+      if (ultimoPreco) {
+        const diffUnit = precoHoje - Number(ultimoPreco.preco_unitario_centavos || 0);
+        if (diffUnit < 0) {
+          comparacaoHtml = `<span class="badge badge-success">${escapeHtml(formatBRL(diffUnit))} mais barato</span>`;
+        } else if (diffUnit > 0) {
+          comparacaoHtml = `<span class="badge badge-danger">+${escapeHtml(formatBRL(diffUnit))} mais caro</span>`;
+        } else {
+          comparacaoHtml = '<span class="badge badge-neutral">Mesmo preço</span>';
+        }
+      }
     } else if (ultimoPreco) {
       const subtotalCentavos = Math.round(qtdNum * Number(ultimoPreco.preco_unitario_centavos || 0));
-      totalAproximadoCentavos += subtotalCentavos;
-      if (it.pegou) totalPegosCentavos += subtotalCentavos;
       const qtdFormatada = String(qtdNum).replace('.', ',');
       estimadoHtml = `<span class="badge badge-success">Aprox.: ${escapeHtml(formatBRL(subtotalCentavos))} (${escapeHtml(qtdFormatada)} × ${escapeHtml(formatBRL(ultimoPreco.preco_unitario_centavos))})</span>`;
-    } else {
-      itensSemPreco += 1;
     }
 
-    const precosHtml = it.ultimosPrecos && it.ultimosPrecos.length
+    const expandido = precosExpandidosSet.has(it.id);
+    const precosVisiveis = expandido ? ultimos : ultimos.slice(0, 1);
+
+    const precosHtml = ultimos.length
       ? `<div class="checklist-precos">
-          <strong>Últimos preços:</strong>
           <ul>
-            ${it.ultimosPrecos.map((u) => `
+            ${precosVisiveis.map((u) => `
               <li>
                 <span>${escapeHtml(u.data_compra_br)} — ${escapeHtml(u.supermercado_nome)} (NF Nº ${escapeHtml(u.nota_numero || '-')}: ${escapeHtml(u.descricao_original_nota || '')})</span>
                 <strong>${escapeHtml(formatBRL(u.preco_unitario_centavos))}</strong>
               </li>
             `).join('')}
           </ul>
+          ${ultimos.length > 1 ? `<button type="button" class="btn-expandir-precos" data-item-id="${it.id}">${expandido ? 'Ocultar anteriores' : `Ver ${ultimos.length} últimos preços`}</button>` : ''}
         </div>`
-      : '<div class="checklist-precos"><small class="help-text">Sem histórico de preço ainda (será preenchido quando importar notas fiscais).</small></div>';
+      : '<div class="checklist-precos"><small class="help-text">Sem histórico de preço ainda.</small></div>';
 
     const stateClass = !vaiLevar ? 'nao-levar' : (it.pegou ? 'pego' : '');
+    const precoHojeStr = precoHoje !== null ? (precoHoje / 100).toFixed(2).replace('.', ',') : '';
 
     return `
       <div class="checklist-item ${stateClass}">
@@ -587,12 +663,24 @@ function renderChecklistItens(itens) {
                 aria-label="Quantidade de ${escapeHtml(it.nome_padronizado)}"
               />
             </label>
+            <label class="help-text" style="display:inline-flex;align-items:center;gap:0.25rem;margin:0;">
+              Hoje R$:
+              <input
+                type="text"
+                class="input-qtd-inline input-preco-hoje"
+                data-item-id="${it.id}"
+                value="${escapeHtml(precoHojeStr)}"
+                placeholder="0,00"
+                aria-label="Preço hoje de ${escapeHtml(it.nome_padronizado)}"
+              />
+            </label>
             <span class="levar-toggle-group" role="group" aria-label="Vai levar?">
               <small class="help-text" style="margin:0;">Levar:</small>
               <button type="button" class="btn-levar-opt ${vaiLevar ? 'active-sim' : ''}" data-item-id="${it.id}" data-levar="1">Sim</button>
               <button type="button" class="btn-levar-opt ${!vaiLevar ? 'active-nao' : ''}" data-item-id="${it.id}" data-levar="0">Não</button>
             </span>
             ${estimadoHtml}
+            ${comparacaoHtml}
             <small class="help-text">Adicionado por: <strong>${escapeHtml(it.adicionado_por_nome || 'Não informado')}</strong></small>
           </div>
           ${precosHtml}
@@ -602,12 +690,25 @@ function renderChecklistItens(itens) {
     `;
   };
 
-  box.innerHTML = groupBySecao(itens).map(([secao, listaSecao]) => {
-    const ativosSecao = listaSecao.filter((i) => Number(i.levar ?? 1) !== 0);
-    const pegosSecao = ativosSecao.filter((i) => i.pegou).length;
-    const header = `<div class="checklist-secao-header"><span>${escapeHtml(secao)}</span><span>${pegosSecao}/${ativosSecao.length} pego(s)</span></div>`;
-    return header + listaSecao.map(renderItemChecklist).join('');
-  }).join('');
+  const grupos = groupBySecao(itensFiltrados);
+  document.getElementById('lista-secoes-atalhos').innerHTML = grupos.map(([secao]) =>
+    `<button type="button" class="btn-atalho-secao" data-secao="${escapeHtml(secao)}">${escapeHtml(secao)}</button>`
+  ).join('');
+
+  box.innerHTML = grupos.length
+    ? grupos.map(([secao, listaSecao]) => {
+        const ativosSecao = listaSecao.filter((i) => Number(i.levar ?? 1) !== 0);
+        const pegosSecao = ativosSecao.filter((i) => i.pegou).length;
+        const recolhida = secoesRecolhidasSet.has(secao);
+        const header = `
+          <div class="checklist-secao-header" data-secao="${escapeHtml(secao)}" id="sec-lista-${escapeHtml(secao.replace(/\s+/g, '-'))}">
+            <span>${recolhida ? '▸' : '▾'} ${escapeHtml(secao)}</span>
+            <span>${pegosSecao}/${ativosSecao.length} pego(s)</span>
+          </div>
+        `;
+        return header + (recolhida ? '' : listaSecao.map(renderItemChecklist).join(''));
+      }).join('')
+    : '<p class="help-text">Nenhum item corresponde ao filtro selecionado.</p>';
 
   resumoBox.classList.remove('hidden');
   resumoBox.innerHTML = `
@@ -617,12 +718,57 @@ function renderChecklistItens(itens) {
         <strong class="lista-resumo-total">${escapeHtml(formatBRL(totalAproximadoCentavos))}</strong>
       </div>
       <div>
-        <span class="help-text">Já marcado (no carrinho):</span><br>
-        <strong>${escapeHtml(formatBRL(totalPegosCentavos))}</strong>
+        <span class="help-text">No carrinho (real/est.):</span><br>
+        <strong class="text-success">${escapeHtml(formatBRL(totalCarrinhoRealCentavos))}</strong>
       </div>
     </div>
     ${itensSemPreco > 0 ? `<small class="help-text">${itensSemPreco} item(ns) ainda sem histórico de preço.</small>` : '<small class="help-text">Todos os itens possuem preço base.</small>'}
   `;
+
+  document.querySelectorAll('.btn-atalho-secao').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const sec = btn.dataset.secao;
+      secoesRecolhidasSet.delete(sec);
+      renderChecklistItens(listaAbertaItensAtuais);
+      const target = document.getElementById(`sec-lista-${sec.replace(/\s+/g, '-')}`);
+      if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  });
+
+  box.querySelectorAll('.checklist-secao-header').forEach((hdr) => {
+    hdr.addEventListener('click', () => {
+      const sec = hdr.dataset.secao;
+      if (secoesRecolhidasSet.has(sec)) secoesRecolhidasSet.delete(sec);
+      else secoesRecolhidasSet.add(sec);
+      renderChecklistItens(listaAbertaItensAtuais);
+    });
+  });
+
+  box.querySelectorAll('.btn-expandir-precos').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const itemId = Number(btn.dataset.itemId);
+      if (precosExpandidosSet.has(itemId)) precosExpandidosSet.delete(itemId);
+      else precosExpandidosSet.add(itemId);
+      renderChecklistItens(listaAbertaItensAtuais);
+    });
+  });
+
+  box.querySelectorAll('.input-preco-hoje').forEach((inp) => {
+    inp.addEventListener('change', async (e) => {
+      const itemId = Number(e.target.dataset.itemId);
+      const precoAtual = e.target.value.trim();
+      try {
+        await apiFetch(`/api/listas/${listaAbertaId}/itens/${itemId}/preco-atual`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ precoAtual }),
+        });
+        abrirListaCompras(listaAbertaId);
+      } catch (err) {
+        showAlert(err.message, 'error');
+      }
+    });
+  });
 
   box.querySelectorAll('.btn-levar-opt').forEach((btn) => {
     btn.addEventListener('click', async () => {
@@ -756,6 +902,21 @@ document.getElementById('btn-voltar-listas').addEventListener('click', () => {
   loadListasCompras();
 });
 
+document.querySelectorAll('.btn-filtro-lista').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    filtroListaModo = btn.dataset.filtro;
+    document.querySelectorAll('.btn-filtro-lista').forEach((b) => {
+      b.classList.toggle('active', b === btn);
+    });
+    renderChecklistItens(listaAbertaItensAtuais);
+  });
+});
+
+document.getElementById('input-busca-na-lista').addEventListener('input', (e) => {
+  filtroListaTexto = e.target.value;
+  renderChecklistItens(listaAbertaItensAtuais);
+});
+
 // Inclusão em massa por flag na Lista de Compras
 function atualizarContadorMassa() {
   document.getElementById('massa-selecionados-count').textContent =
@@ -765,50 +926,62 @@ function atualizarContadorMassa() {
 function renderListaMassa(filtro = '') {
   const box = document.getElementById('massa-produtos-lista');
   const termo = filtro.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  const somenteMaisComprados = document.getElementById('chk-massa-mais-comprados')?.checked;
   const idsJaNaLista = new Set(listaAbertaItensAtuais.map((i) => Number(i.produto_id)));
 
-  const filtrados = state.produtos.filter((p) => {
+  let filtrados = state.produtos.filter((p) => {
     if (!termo) return true;
     const nomeNorm = String(p.nome_padronizado || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
     const secNorm = String(p.secao || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
     return nomeNorm.includes(termo) || secNorm.includes(termo);
   });
 
+  if (somenteMaisComprados) {
+    filtrados = filtrados
+      .filter((p) => Number(p.total_compras || 0) > 0)
+      .sort((a, b) => Number(b.total_compras || 0) - Number(a.total_compras || 0));
+  }
+
   if (!filtrados.length) {
     box.innerHTML = '<p class="help-text" style="padding: 1rem;">Nenhum produto encontrado.</p>';
     return;
   }
 
-  box.innerHTML = groupBySecao(filtrados).map(([secao, lista]) => {
-    const rowsHtml = lista.map((p) => {
-      const pid = Number(p.id);
-      const selecionado = selecaoMassaMap.has(pid);
-      const qtdAtual = selecionado ? selecaoMassaMap.get(pid) : '1';
-      const jaNaLista = idsJaNaLista.has(pid);
+  const renderMassaRow = (p) => {
+    const pid = Number(p.id);
+    const selecionado = selecaoMassaMap.has(pid);
+    const qtdAtual = selecionado ? selecaoMassaMap.get(pid) : '1';
+    const jaNaLista = idsJaNaLista.has(pid);
+    const qtdCompras = Number(p.total_compras || 0);
 
-      return `
-        <div class="massa-item-row ${selecionado ? 'selecionado' : ''}" data-pid="${pid}">
-          <label class="massa-item-left">
-            <input type="checkbox" class="chk-massa-prod" data-pid="${pid}" ${selecionado ? 'checked' : ''} />
-            <span>
-              <strong>${escapeHtml(p.nome_padronizado)}</strong>
-              ${p.peso_volume ? `<small class="help-text"> (${escapeHtml(p.peso_volume)})</small>` : ''}
-              ${jaNaLista ? '<span class="badge badge-neutral">Já na lista</span>' : ''}
-            </span>
-          </label>
-          <input
-            type="text"
-            class="input-qtd-inline input-massa-qtd"
-            data-pid="${pid}"
-            value="${escapeHtml(qtdAtual)}"
-            placeholder="Qtd"
-            aria-label="Quantidade de ${escapeHtml(p.nome_padronizado)}"
-          />
-        </div>
-      `;
-    }).join('');
-    return `<div class="massa-secao-header">${escapeHtml(secao)} (${lista.length})</div>${rowsHtml}`;
-  }).join('');
+    return `
+      <div class="massa-item-row ${selecionado ? 'selecionado' : ''}" data-pid="${pid}">
+        <label class="massa-item-left">
+          <input type="checkbox" class="chk-massa-prod" data-pid="${pid}" ${selecionado ? 'checked' : ''} />
+          <span>
+            <strong>${escapeHtml(p.nome_padronizado)}</strong>
+            ${p.peso_volume ? `<small class="help-text"> (${escapeHtml(p.peso_volume)})</small>` : ''}
+            ${qtdCompras > 0 ? `<span class="badge badge-success">${qtdCompras}x comprado</span>` : ''}
+            ${jaNaLista ? '<span class="badge badge-neutral">Já na lista</span>' : ''}
+          </span>
+        </label>
+        <input
+          type="text"
+          class="input-qtd-inline input-massa-qtd"
+          data-pid="${pid}"
+          value="${escapeHtml(qtdAtual)}"
+          placeholder="Qtd"
+          aria-label="Quantidade de ${escapeHtml(p.nome_padronizado)}"
+        />
+      </div>
+    `;
+  };
+
+  box.innerHTML = somenteMaisComprados
+    ? filtrados.map(renderMassaRow).join('')
+    : groupBySecao(filtrados).map(([secao, lista]) =>
+        `<div class="massa-secao-header">${escapeHtml(secao)} (${lista.length})</div>` + lista.map(renderMassaRow).join('')
+      ).join('');
 
   box.querySelectorAll('.chk-massa-prod').forEach((chk) => {
     chk.addEventListener('change', (e) => {
@@ -855,6 +1028,10 @@ document.getElementById('btn-incluir-massa-lista').addEventListener('click', asy
 
 document.getElementById('input-busca-massa').addEventListener('input', (e) => {
   renderListaMassa(e.target.value);
+});
+
+document.getElementById('chk-massa-mais-comprados').addEventListener('change', () => {
+  renderListaMassa(document.getElementById('input-busca-massa').value);
 });
 
 function fecharModalMassa() {

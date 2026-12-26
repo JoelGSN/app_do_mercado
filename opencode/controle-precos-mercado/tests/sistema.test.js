@@ -643,6 +643,19 @@ test('3. Histórico, correção manual, duplicidade, rollback e persistência p�
     const levarData = await resLevarNao.json();
     assert.equal(levarData.levar, 0);
 
+    // Atualiza preço atual observado no mercado
+    const resPrecoAtual = await authFetch(
+      `${srv.baseUrl}/api/listas/${listaCompras.id}/itens/${itemExistenteData.item.id}/preco-atual`,
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ precoAtual: '21,50' }),
+      }
+    );
+    assert.equal(resPrecoAtual.status, 200);
+    const precoAtualData = await resPrecoAtual.json();
+    assert.equal(precoAtualData.precoAtualCentavos, 2150);
+
     // Inclusão em massa por flag na lista
     const resMassa = await authFetch(`${srv.baseUrl}/api/listas/${listaCompras.id}/itens-em-massa`, {
       method: 'POST',

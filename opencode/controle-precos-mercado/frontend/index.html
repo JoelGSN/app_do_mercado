@@ -230,6 +230,17 @@
 
         <div id="lista-resumo-estimado" class="lista-resumo-box hidden"></div>
 
+        <div id="lista-controles-visuais" class="lista-controles-box hidden">
+          <div class="lista-filtros-tabs" role="group" aria-label="Filtrar itens da lista">
+            <button type="button" class="btn-filtro-lista active" data-filtro="TODOS">Todos</button>
+            <button type="button" class="btn-filtro-lista" data-filtro="PENDENTES">Só o que falta</button>
+            <button type="button" class="btn-filtro-lista" data-filtro="PEGOS">Pegos</button>
+            <button type="button" class="btn-filtro-lista" data-filtro="NAO_LEVAR">Não levar</button>
+          </div>
+          <input id="input-busca-na-lista" type="search" placeholder="Buscar item nesta lista..." />
+          <div id="lista-secoes-atalhos" class="secoes-atalhos"></div>
+        </div>
+
         <div id="lista-itens-checklist" class="checklist-container"></div>
       </div>
     </section>
@@ -515,8 +526,12 @@
         <h3>Incluir Produtos em Massa</h3>
         <button class="modal-close" id="btn-fechar-modal-massa" type="button" aria-label="Fechar">✕</button>
       </div>
-      <div class="search-bar" style="margin-bottom: 0.75rem;">
+      <div class="search-bar" style="margin-bottom: 0.75rem; align-items: center;">
         <input id="input-busca-massa" type="search" placeholder="Filtrar produtos cadastrados..." />
+        <label class="checkbox-label" style="white-space: nowrap; font-size: 0.85rem;">
+          <input id="chk-massa-mais-comprados" type="checkbox" />
+          Mais comprados
+        </label>
       </div>
       <div id="massa-produtos-lista" class="massa-lista-box"></div>
       <div class="modal-actions" style="justify-content: space-between; align-items: center; margin-top: 0.85rem;">
