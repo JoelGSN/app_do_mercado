@@ -543,6 +543,14 @@ textarea {
   flex-direction: column;
 }
 
+.modal-content-xl {
+  width: 96vw;
+  max-width: 1120px;
+  max-height: 92vh;
+  display: flex;
+  flex-direction: column;
+}
+
 .massa-lista-box {
   overflow-y: auto;
   max-height: 55vh;
