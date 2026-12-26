@@ -79,7 +79,18 @@ export function parseSefazMgNfce(rawText) {
     numero = nfceBlockMatch[3];
     dataEmissaoObj = parseBrDateTime(nfceBlockMatch[4]);
   } else {
-    erros.push('Dados da NFC-e (Modelo, Série, Número ou Data de Emissão) não encontrados.');
+    // Fallback para PDFs em que Modelo, Série, Número e Data vêm colados sem espaços (ex: 653246666714/11/2026 13:56:09)
+    const nfceHeaderDateMatch = text.match(
+      /Modelo[\s\S]{0,40}?S[ée]rie[\s\S]{0,40}?N[úu]mero[\s\S]{0,40}?Data\s+Emiss[ãa]o[\s\S]{0,120}?(\d{2}\/\d{2}\/\d{4}\s+\d{2}:\d{2}(?::\d{2})?)/i
+    );
+    if (nfceHeaderDateMatch && chaveLimpa.length === 44) {
+      modelo = chaveLimpa.slice(20, 22);
+      serie = String(Number(chaveLimpa.slice(22, 25)));
+      numero = String(Number(chaveLimpa.slice(25, 34)));
+      dataEmissaoObj = parseBrDateTime(nfceHeaderDateMatch[1]);
+    } else {
+      erros.push('Dados da NFC-e (Modelo, Série, Número ou Data de Emissão) não encontrados.');
+    }
   }
 
   if (!dataEmissaoObj) {
@@ -103,17 +114,17 @@ export function parseSefazMgNfce(rawText) {
   );
   if (emitenteBlockMatch) {
     const emitenteBody = emitenteBlockMatch[1]
-      .replace(/CNPJ|Nome\s*\/\s*Raz[ãa]o\s*Social|Inscri[çc][ãa]o|Estadual|\bUF\b/gi, ' ')
+      .replace(/CNPJ|Nome\s*\/\s*Raz[ãa]o\s*Social|Inscri[çc][ãa]o\s*Estadual(?:\s*UF)?|Inscri[çc][ãa]o|Estadual|\bUF\b/gi, ' ')
       .replace(/\n+/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
     const cnpjMatch = emitenteBody.match(/(\d{14}|\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2})/);
     if (cnpjMatch) {
       cnpj = onlyDigits(cnpjMatch[1]);
-      // Remove o próprio CNPJ e a Inscrição Estadual + UF de qualquer posição do bloco Emitente
+      // Remove o próprio CNPJ e a Inscrição Estadual + UF (com ou sem espaços) de qualquer posição do bloco Emitente
       razaoSocial = emitenteBody
         .replace(cnpjMatch[0], ' ')
-        .replace(/(?:^|\s)\d{9,15}\s+[A-Z]{2}\b/g, ' ')
+        .replace(/\d{9,15}\s*[A-Z]{2}\b/g, ' ')
         .replace(/\s+/g, ' ')
         .trim();
     }
@@ -135,9 +146,10 @@ export function parseSefazMgNfce(rawText) {
   if (!produtosSectionMatch) {
     erros.push('Tabela de "Produtos e Serviços" não encontrada no documento.');
   } else {
-    // Une "R$" isolado no fim da linha apenas se a linha seguinte contiver exclusivamente o valor monetário
+    // Une "R$" isolado no fim da linha ou valor total quebrado na linha seguinte
     const sectionText = produtosSectionMatch[1]
       .trim()
+      .replace(/(R\$\s*[\d.,]+)\s*\n\s*R\$\s*\n?\s*(\d{1,3}(?:\.\d{3})*,\d{2})/g, '$1 R$ $2')
       .replace(/R\$\s*\n\s*(\d{1,3}(?:\.\d{3})*,\d{2})\s*$/gm, 'R$ $1');
     const rawLines = sectionText
       .split('\n')
@@ -166,7 +178,7 @@ export function parseSefazMgNfce(rawText) {
       }
     }
 
-    const fullTailRegex = /^(?:(.+?)\s+)?(\d+(?:[.,]\d+)?)\s+([A-Za-z]{1,6})\s*R\$\s*([\d.,]+)\s*R\$\s*([\d.,]+)$/;
+    const fullTailRegex = /^(?:(.+?)\s+)?(\d+(?:[.,]\d+)?)\s*([A-Za-z]{1,6})\s*R\$\s*([\d.,]+)\s*R\$\s*([\d.,]+)$/;
     const firstItemOrDescIdx = rawLines.findIndex(
       (l) => fullTailRegex.test(l) || (!/^(Comercial|Unit[áa]rio|Unidade|Valor|Descri[çc][ãa]o|Quantidade|N[úu]mero)$/i.test(l) && !/^(Comercial\s+Unit[áa]rio|Unidade\s+Comercial)$/i.test(l))
     );
@@ -188,8 +200,10 @@ export function parseSefazMgNfce(rawText) {
         let descInline = beforeTail;
         let needSuffix = false;
 
-        // Caso B: número do item veio na linha anterior em pendingBefore (ex: "3 REALC S A N MOTO" + "100 1.000 PT R$ ...")
-        if (pendingBefore.length > 0 && /^\d+\s+/.test(pendingBefore[0])) {
+        // Caso B: número do item veio na linha anterior em pendingBefore (ex: "1" isolado ou "3 REALC S A N MOTO" + "100 1.000 PT R$ ...")
+        if (pendingBefore.length > 0 && /^\d+$/.test(pendingBefore[0])) {
+          numeroItem = Number(pendingBefore.shift());
+        } else if (pendingBefore.length > 0 && /^\d+\s+/.test(pendingBefore[0])) {
           const firstMatch = pendingBefore[0].match(/^(\d+)\s+(.*)$/);
           numeroItem = Number(firstMatch[1]);
           pendingBefore[0] = firstMatch[2].trim();
