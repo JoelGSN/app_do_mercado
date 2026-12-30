@@ -680,10 +680,30 @@ test('3. Histórico, correção manual, duplicidade, rollback e persistência p�
 
     const resListas = await authFetch(`${srv.baseUrl}/api/listas`);
     const { listas: todasListas } = await resListas.json();
-    assert.equal(todasListas[0].total_itens, 4);
+    // 4 itens na lista, 1 marcado como Não levar -> 3 itens a pegar
+    assert.equal(todasListas[0].total_itens, 3);
     assert.equal(todasListas[0].total_pegos, 0);
     assert.equal(todasListas[0].criado_por_nome, 'Admin Inicial');
     assert.equal(itemExistenteData.item.adicionado_por_nome, 'Admin Inicial');
+
+    // Inclusão de item manual (avulso, só nesta lista, sem ir para o cadastro de produtos)
+    const qtdProdutosAntes = (await (await authFetch(`${srv.baseUrl}/api/produtos`)).json()).produtos.length;
+    const resManual = await authFetch(`${srv.baseUrl}/api/listas/${listaCompras.id}/itens`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        itemManual: { nome: 'Gelo em Cubos', secao: 'BEBIDAS' },
+        quantidadeDesejada: '2 PCT',
+      }),
+    });
+    assert.equal(resManual.status, 201);
+    const manualData = await resManual.json();
+    assert.equal(manualData.item.nome_padronizado, 'GELO EM CUBOS');
+    assert.equal(manualData.item.secao, 'BEBIDAS');
+    assert.equal(manualData.item.item_manual, 1);
+    assert.equal(manualData.item.produto_id, null);
+    const qtdProdutosDepois = (await (await authFetch(`${srv.baseUrl}/api/produtos`)).json()).produtos.length;
+    assert.equal(qtdProdutosDepois, qtdProdutosAntes);
 
     // Finaliza a lista original
     const resFinLista = await authFetch(`${srv.baseUrl}/api/listas/${listaCompras.id}/status`, {
@@ -705,7 +725,7 @@ test('3. Histórico, correção manual, duplicidade, rollback e persistência p�
     const copiaData = await resCopiaLista.json();
     assert.equal(copiaData.lista.nome, 'Compras Fevereiro');
     assert.equal(copiaData.lista.finalizada, 0);
-    assert.equal(copiaData.lista.total_itens, 4);
+    assert.equal(copiaData.lista.total_itens, 5);
     assert.equal(copiaData.lista.total_pegos, 0);
     assert.equal(copiaData.lista.criado_por_nome, 'Admin Inicial');
 

@@ -39,8 +39,8 @@ export function createListasRouter(getDb) {
           lc.criado_por_nome,
           lc.criado_em,
           lc.atualizado_em,
-          (SELECT COUNT(*) FROM listas_compras_itens lci WHERE lci.lista_id = lc.id) AS total_itens,
-          (SELECT COUNT(*) FROM listas_compras_itens lci WHERE lci.lista_id = lc.id AND lci.pegou = 1) AS total_pegos
+          (SELECT COUNT(*) FROM listas_compras_itens lci WHERE lci.lista_id = lc.id AND COALESCE(lci.levar, 1) = 1) AS total_itens,
+          (SELECT COUNT(*) FROM listas_compras_itens lci WHERE lci.lista_id = lc.id AND COALESCE(lci.levar, 1) = 1 AND lci.pegou = 1) AS total_pegos
         FROM listas_compras lc
         ORDER BY lc.finalizada ASC, lc.atualizado_em DESC, lc.id DESC`
       );
@@ -92,27 +92,30 @@ export function createListasRouter(getDb) {
           lci.id,
           lci.lista_id,
           lci.produto_id,
+          lci.descricao_manual,
+          lci.secao_manual,
           lci.quantidade_desejada,
           lci.pegou,
           COALESCE(lci.levar, 1) AS levar,
           lci.preco_atual_centavos,
           lci.adicionado_por_nome,
-          p.nome_padronizado,
+          COALESCE(p.nome_padronizado, lci.descricao_manual) AS nome_padronizado,
           p.marca,
           p.peso_volume,
           p.unidade_referencia,
-          p.secao
+          COALESCE(p.secao, lci.secao_manual) AS secao,
+          CASE WHEN lci.produto_id IS NULL THEN 1 ELSE 0 END AS item_manual
         FROM listas_compras_itens lci
-        JOIN produtos p ON p.id = lci.produto_id
+        LEFT JOIN produtos p ON p.id = lci.produto_id
         WHERE lci.lista_id = ?
-        ORDER BY COALESCE(NULLIF(p.secao, ''), 'ZZZ') ASC, COALESCE(lci.levar, 1) DESC, lci.pegou ASC, lci.id ASC`,
+        ORDER BY COALESCE(NULLIF(COALESCE(p.secao, lci.secao_manual), ''), 'ZZZ') ASC, COALESCE(lci.levar, 1) DESC, lci.pegou ASC, lci.id ASC`,
         [id]
       );
 
       const itensComPrecos = await Promise.all(
         itens.map(async (it) => ({
           ...it,
-          ultimosPrecos: await buscarUltimosPrecosProduto(db, it.produto_id),
+          ultimosPrecos: it.produto_id ? await buscarUltimosPrecosProduto(db, it.produto_id) : [],
         }))
       );
 
@@ -192,12 +195,21 @@ export function createListasRouter(getDb) {
         : null;
 
       let produtoId = req.body?.produtoId ? Number(req.body.produtoId) : null;
+      let descricaoManual = null;
+      let secaoManual = null;
       let produtoCriado = null;
 
       if (produtoId) {
         const existe = await db.get('SELECT id FROM produtos WHERE id = ?', [produtoId]);
         if (!existe) {
           return res.status(404).json({ erro: 'Produto selecionado não encontrado.' });
+        }
+      } else if (req.body?.itemManual || req.body?.descricaoManual) {
+        const im = req.body.itemManual || {};
+        descricaoManual = String(im.nome ?? req.body.descricaoManual ?? '').trim().toUpperCase();
+        secaoManual = String(im.secao ?? req.body.secaoManual ?? '').trim().toUpperCase() || null;
+        if (!descricaoManual) {
+          return res.status(400).json({ erro: 'Informe o nome do item manual.' });
         }
       } else if (req.body?.novoProduto) {
         const np = req.body.novoProduto;
@@ -237,22 +249,29 @@ export function createListasRouter(getDb) {
 
       const adicionadoPorNome = req.usuario?.nome || null;
       const infoItem = await db.run(
-        'INSERT INTO listas_compras_itens (lista_id, produto_id, quantidade_desejada, pegou, adicionado_por_nome) VALUES (?, ?, ?, 0, ?)',
-        [listaId, produtoId, quantidadeDesejada, adicionadoPorNome]
+        `INSERT INTO listas_compras_itens (
+          lista_id, produto_id, descricao_manual, secao_manual,
+          quantidade_desejada, pegou, adicionado_por_nome
+        ) VALUES (?, ?, ?, ?, ?, 0, ?)`,
+        [listaId, produtoId, descricaoManual, secaoManual, quantidadeDesejada, adicionadoPorNome]
       );
       await db.run('UPDATE listas_compras SET atualizado_em = datetime(\'now\') WHERE id = ?', [listaId]);
 
       const item = await db.get(
         `SELECT
-          lci.id, lci.lista_id, lci.produto_id, lci.quantidade_desejada, lci.pegou,
+          lci.id, lci.lista_id, lci.produto_id, lci.descricao_manual, lci.secao_manual,
+          lci.quantidade_desejada, lci.pegou,
           COALESCE(lci.levar, 1) AS levar, lci.preco_atual_centavos, lci.adicionado_por_nome,
-          p.nome_padronizado, p.marca, p.peso_volume, p.unidade_referencia, p.secao
+          COALESCE(p.nome_padronizado, lci.descricao_manual) AS nome_padronizado,
+          p.marca, p.peso_volume, p.unidade_referencia,
+          COALESCE(p.secao, lci.secao_manual) AS secao,
+          CASE WHEN lci.produto_id IS NULL THEN 1 ELSE 0 END AS item_manual
          FROM listas_compras_itens lci
-         JOIN produtos p ON p.id = lci.produto_id
+         LEFT JOIN produtos p ON p.id = lci.produto_id
          WHERE lci.id = ?`,
         [infoItem.lastInsertRowid]
       );
-      const ultimosPrecos = await buscarUltimosPrecosProduto(db, produtoId);
+      const ultimosPrecos = produtoId ? await buscarUltimosPrecosProduto(db, produtoId) : [];
 
       return res.status(201).json({
         item: { ...item, ultimosPrecos },
@@ -495,14 +514,17 @@ export function createListasRouter(getDb) {
         const novaListaId = infoLista.lastInsertRowid;
 
         const itensOrigem = await tx.all(
-          'SELECT produto_id, quantidade_desejada FROM listas_compras_itens WHERE lista_id = ? ORDER BY id ASC',
+          'SELECT produto_id, descricao_manual, secao_manual, quantidade_desejada FROM listas_compras_itens WHERE lista_id = ? ORDER BY id ASC',
           [origemId]
         );
 
         for (const it of itensOrigem) {
           await tx.run(
-            'INSERT INTO listas_compras_itens (lista_id, produto_id, quantidade_desejada, pegou, adicionado_por_nome) VALUES (?, ?, ?, 0, ?)',
-            [novaListaId, it.produto_id, it.quantidade_desejada, criadoPorNome]
+            `INSERT INTO listas_compras_itens (
+              lista_id, produto_id, descricao_manual, secao_manual,
+              quantidade_desejada, pegou, adicionado_por_nome
+            ) VALUES (?, ?, ?, ?, ?, 0, ?)`,
+            [novaListaId, it.produto_id, it.descricao_manual, it.secao_manual, it.quantidade_desejada, criadoPorNome]
           );
         }
 

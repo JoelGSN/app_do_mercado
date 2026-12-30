@@ -1,3 +1,5 @@
+import { buildListaComprasPdfBlob } from './pdfLista.js';
+
 const state = {
   usuarioLogado: null,
   produtos: [],
@@ -396,7 +398,9 @@ let listaAbertaObj = null;
 let listaAbertaItensAtuais = [];
 let filtroListaModo = 'TODOS';
 let filtroListaTexto = '';
+let modoAdicaoLista = 'CADASTRADO'; // 'CADASTRADO' | 'MANUAL'
 const secoesRecolhidasSet = new Set();
+const secoesExpandidasManualmenteSet = new Set();
 const precosExpandidosSet = new Set();
 const selecaoMassaMap = new Map(); // produtoId -> quantidadeDesejada
 
@@ -551,17 +555,21 @@ async function abrirListaCompras(listaId) {
       apiFetch('/api/produtos'),
     ]);
     state.produtos = prodResp.produtos;
+    const trocouLista = listaAbertaId !== listaId;
     listaAbertaId = listaId;
     listaAbertaObj = listaResp.lista;
     listaAbertaItensAtuais = listaResp.itens || [];
-    filtroListaModo = 'TODOS';
-    filtroListaTexto = '';
-    secoesRecolhidasSet.clear();
-    precosExpandidosSet.clear();
-    document.getElementById('input-busca-na-lista').value = '';
-    document.querySelectorAll('.btn-filtro-lista').forEach((b) => {
-      b.classList.toggle('active', b.dataset.filtro === 'TODOS');
-    });
+    if (trocouLista) {
+      filtroListaModo = 'TODOS';
+      filtroListaTexto = '';
+      secoesRecolhidasSet.clear();
+      secoesExpandidasManualmenteSet.clear();
+      precosExpandidosSet.clear();
+      document.getElementById('input-busca-na-lista').value = '';
+      document.querySelectorAll('.btn-filtro-lista').forEach((b) => {
+        b.classList.toggle('active', b.dataset.filtro === 'TODOS');
+      });
+    }
 
     document.getElementById('listas-overview').classList.add('hidden');
     document.getElementById('lista-detalhe-card').classList.remove('hidden');
@@ -594,9 +602,14 @@ function renderChecklistItens(itens) {
   const total = itensParaLevar.length;
   const pegos = itensParaLevar.filter((i) => i.pegou).length;
   const naoLevarCount = itens.length - total;
+
+  const badgeContador = document.getElementById('lista-detalhe-contador-badge');
+  badgeContador.textContent = `${pegos}/${total}`;
+  badgeContador.className = `badge ${total > 0 && pegos === total ? 'badge-success' : 'badge-warning'}`;
+
   document.getElementById('lista-detalhe-progresso').textContent =
     `${pegos} de ${total} item(ns) marcado(s) como pego(s)` +
-    (naoLevarCount > 0 ? ` (${naoLevarCount} marcado(s) como Não levar)` : '');
+    (naoLevarCount > 0 ? ` (${naoLevarCount} marcado(s) como Não levar — abatido do total)` : '');
 
   const resumoBox = document.getElementById('lista-resumo-estimado');
   const controlesBox = document.getElementById('lista-controles-visuais');
@@ -707,6 +720,9 @@ function renderChecklistItens(itens) {
 
     const stateClass = !vaiLevar ? 'nao-levar' : (it.pegou ? 'pego' : '');
     const precoHojeStr = precoHoje !== null ? (precoHoje / 100).toFixed(2).replace('.', ',') : '';
+    const manualBadgeHtml = Number(it.item_manual) === 1
+      ? '<span class="badge badge-neutral">Avulso</span>'
+      : '';
 
     return `
       <div class="checklist-item ${stateClass}">
@@ -714,6 +730,7 @@ function renderChecklistItens(itens) {
           type="checkbox"
           class="checklist-flag"
           data-item-id="${it.id}"
+          data-secao="${escapeHtml(it.secao && String(it.secao).trim() ? String(it.secao).trim().toUpperCase() : 'SEM SEÇÃO')}"
           ${it.pegou && vaiLevar ? 'checked' : ''}
           ${!vaiLevar ? 'disabled' : ''}
           aria-label="Marcar ${escapeHtml(it.nome_padronizado)} como pego"
@@ -721,6 +738,7 @@ function renderChecklistItens(itens) {
         <div class="checklist-body">
           <div class="checklist-title">
             <span class="checklist-title-text">${escapeHtml(it.nome_padronizado)}</span>
+            ${manualBadgeHtml}
             <label class="help-text" style="display:inline-flex;align-items:center;gap:0.25rem;margin:0;">
               Qtd:
               <input
@@ -744,8 +762,8 @@ function renderChecklistItens(itens) {
             </label>
             <span class="levar-toggle-group" role="group" aria-label="Vai levar?">
               <small class="help-text" style="margin:0;">Levar:</small>
-              <button type="button" class="btn-levar-opt ${vaiLevar ? 'active-sim' : ''}" data-item-id="${it.id}" data-levar="1">Sim</button>
-              <button type="button" class="btn-levar-opt ${!vaiLevar ? 'active-nao' : ''}" data-item-id="${it.id}" data-levar="0">Não</button>
+              <button type="button" class="btn-levar-opt ${vaiLevar ? 'active-sim' : ''}" data-item-id="${it.id}" data-secao="${escapeHtml(it.secao && String(it.secao).trim() ? String(it.secao).trim().toUpperCase() : 'SEM SEÇÃO')}" data-levar="1">Sim</button>
+              <button type="button" class="btn-levar-opt ${!vaiLevar ? 'active-nao' : ''}" data-item-id="${it.id}" data-secao="${escapeHtml(it.secao && String(it.secao).trim() ? String(it.secao).trim().toUpperCase() : 'SEM SEÇÃO')}" data-levar="0">Não</button>
             </span>
             ${estimadoHtml}
             ${comparacaoHtml}
@@ -767,11 +785,18 @@ function renderChecklistItens(itens) {
     ? grupos.map(([secao, listaSecao]) => {
         const ativosSecao = listaSecao.filter((i) => Number(i.levar ?? 1) !== 0);
         const pegosSecao = ativosSecao.filter((i) => i.pegou).length;
+        const secaoConcluida = listaSecao.length > 0 && pegosSecao === ativosSecao.length;
+        const podeAutoRecolher = secaoConcluida && (filtroListaModo === 'TODOS' || filtroListaModo === 'PENDENTES');
+        if (podeAutoRecolher && !secoesExpandidasManualmenteSet.has(secao)) {
+          secoesRecolhidasSet.add(secao);
+        } else if (!secaoConcluida) {
+          secoesRecolhidasSet.delete(secao);
+        }
         const recolhida = secoesRecolhidasSet.has(secao);
         const header = `
           <div class="checklist-secao-header" data-secao="${escapeHtml(secao)}" id="sec-lista-${escapeHtml(secao.replace(/\s+/g, '-'))}">
             <span>${recolhida ? '▸' : '▾'} ${escapeHtml(secao)}</span>
-            <span>${pegosSecao}/${ativosSecao.length} pego(s)</span>
+            <span>${pegosSecao}/${ativosSecao.length} pego(s)${secaoConcluida ? ' ✓' : ''}</span>
           </div>
         `;
         return header + (recolhida ? '' : listaSecao.map(renderItemChecklist).join(''));
@@ -806,8 +831,13 @@ function renderChecklistItens(itens) {
   box.querySelectorAll('.checklist-secao-header').forEach((hdr) => {
     hdr.addEventListener('click', () => {
       const sec = hdr.dataset.secao;
-      if (secoesRecolhidasSet.has(sec)) secoesRecolhidasSet.delete(sec);
-      else secoesRecolhidasSet.add(sec);
+      if (secoesRecolhidasSet.has(sec)) {
+        secoesRecolhidasSet.delete(sec);
+        secoesExpandidasManualmenteSet.add(sec);
+      } else {
+        secoesRecolhidasSet.add(sec);
+        secoesExpandidasManualmenteSet.delete(sec);
+      }
       renderChecklistItens(listaAbertaItensAtuais);
     });
   });
@@ -841,6 +871,7 @@ function renderChecklistItens(itens) {
   box.querySelectorAll('.btn-levar-opt').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const itemId = Number(btn.dataset.itemId);
+      const sec = btn.dataset.secao;
       const levar = btn.dataset.levar === '1';
       try {
         await apiFetch(`/api/listas/${listaAbertaId}/itens/${itemId}/levar`, {
@@ -848,6 +879,7 @@ function renderChecklistItens(itens) {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ levar }),
         });
+        if (sec) secoesExpandidasManualmenteSet.delete(sec);
         abrirListaCompras(listaAbertaId);
       } catch (err) {
         showAlert(err.message, 'error');
@@ -875,6 +907,7 @@ function renderChecklistItens(itens) {
   box.querySelectorAll('.checklist-flag').forEach((chk) => {
     chk.addEventListener('change', async (e) => {
       const itemId = Number(e.target.dataset.itemId);
+      const sec = e.target.dataset.secao;
       const pegou = e.target.checked ? 1 : 0;
       try {
         await apiFetch(`/api/listas/${listaAbertaId}/itens/${itemId}/flag`, {
@@ -882,6 +915,7 @@ function renderChecklistItens(itens) {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ pegou }),
         });
+        if (sec) secoesExpandidasManualmenteSet.delete(sec);
         abrirListaCompras(listaAbertaId);
       } catch (err) {
         showAlert(err.message, 'error');
@@ -901,14 +935,52 @@ function renderChecklistItens(itens) {
   });
 }
 
+function setModoAdicaoLista(modo) {
+  modoAdicaoLista = modo;
+  const isManual = modo === 'MANUAL';
+  document.getElementById('btn-modo-prod-cadastrado').classList.toggle('active', !isManual);
+  document.getElementById('btn-modo-item-manual').classList.toggle('active', isManual);
+  document.getElementById('wrap-add-cadastrado').classList.toggle('hidden', isManual);
+  document.getElementById('wrap-add-manual').classList.toggle('hidden', !isManual);
+}
+
+document.getElementById('btn-modo-prod-cadastrado').addEventListener('click', () => setModoAdicaoLista('CADASTRADO'));
+document.getElementById('btn-modo-item-manual').addEventListener('click', () => {
+  setModoAdicaoLista('MANUAL');
+  document.getElementById('input-item-manual-nome').focus();
+});
+
 document.getElementById('form-add-item-lista').addEventListener('submit', async (e) => {
   e.preventDefault();
   if (!listaAbertaId) return;
-  const produtoId = Number(document.getElementById('select-prod-lista').value);
   const quantidadeDesejada = document.getElementById('input-qtd-lista').value.trim();
 
+  if (modoAdicaoLista === 'MANUAL') {
+    const nome = document.getElementById('input-item-manual-nome').value.trim();
+    const secao = document.getElementById('input-item-manual-secao').value.trim();
+    if (!nome) {
+      showAlert('Digite o nome do item manual para adicionar à lista.', 'error');
+      return;
+    }
+    try {
+      await apiFetch(`/api/listas/${listaAbertaId}/itens`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ itemManual: { nome, secao }, quantidadeDesejada }),
+      });
+      document.getElementById('input-item-manual-nome').value = '';
+      document.getElementById('input-qtd-lista').value = '';
+      abrirListaCompras(listaAbertaId);
+    } catch (err) {
+      showAlert(err.message, 'error');
+    }
+    return;
+  }
+
+  const produtoId = Number(document.getElementById('select-prod-lista').value);
+
   if (!produtoId) {
-    showAlert('Selecione um produto cadastrado ou clique em "+ Cadastrar novo produto".', 'error');
+    showAlert('Selecione um produto cadastrado ou use "Item manual (só nesta lista)".', 'error');
     return;
   }
 
@@ -922,6 +994,43 @@ document.getElementById('form-add-item-lista').addEventListener('submit', async 
     abrirListaCompras(listaAbertaId);
   } catch (err) {
     showAlert(err.message, 'error');
+  }
+});
+
+document.getElementById('btn-compartilhar-pdf-lista').addEventListener('click', async () => {
+  if (!listaAbertaId || !listaAbertaObj) return;
+  try {
+    const blob = buildListaComprasPdfBlob(listaAbertaObj, listaAbertaItensAtuais);
+    const safeName = (listaAbertaObj.nome || 'lista-compras')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-zA-Z0-9_-]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .toLowerCase() || 'lista_compras';
+    const fileName = `${safeName}.pdf`;
+    const file = new File([blob], fileName, { type: 'application/pdf' });
+
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({
+        title: `Lista de Compras - ${listaAbertaObj.nome}`,
+        text: `Lista de compras: ${listaAbertaObj.nome}`,
+        files: [file],
+      });
+    } else {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      showAlert('PDF da lista gerado e baixado!', 'success');
+    }
+  } catch (err) {
+    if (err?.name !== 'AbortError') {
+      showAlert(`Não foi possível compartilhar o PDF: ${err.message}`, 'error');
+    }
   }
 });
 

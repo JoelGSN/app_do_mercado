@@ -137,6 +137,42 @@ export async function createDatabase(options = {}) {
     }
   }
 
+  // Permite produto_id NULL em bancos antigos onde listas_compras_itens foi criada com NOT NULL
+  const lciCols = await dbAdapter.all('PRAGMA table_info(listas_compras_itens)');
+  const prodIdCol = lciCols.find((c) => c.name === 'produto_id');
+  if (prodIdCol && Number(prodIdCol.notnull) === 1) {
+    await dbAdapter.transaction(async (tx) => {
+      await tx.run(
+        `CREATE TABLE listas_compras_itens_new (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          lista_id INTEGER NOT NULL REFERENCES listas_compras(id) ON DELETE CASCADE,
+          produto_id INTEGER REFERENCES produtos(id),
+          descricao_manual TEXT,
+          secao_manual TEXT,
+          quantidade_desejada TEXT,
+          pegou INTEGER NOT NULL DEFAULT 0,
+          levar INTEGER NOT NULL DEFAULT 1,
+          preco_atual_centavos INTEGER,
+          adicionado_por_nome TEXT,
+          criado_em TEXT NOT NULL DEFAULT (datetime('now'))
+        )`
+      );
+      await tx.run(
+        `INSERT INTO listas_compras_itens_new (
+          id, lista_id, produto_id, descricao_manual, secao_manual,
+          quantidade_desejada, pegou, levar, preco_atual_centavos, adicionado_por_nome, criado_em
+        )
+        SELECT
+          id, lista_id, produto_id, descricao_manual, secao_manual,
+          quantidade_desejada, pegou, COALESCE(levar, 1), preco_atual_centavos, adicionado_por_nome, criado_em
+        FROM listas_compras_itens`
+      );
+      await tx.run('DROP TABLE listas_compras_itens');
+      await tx.run('ALTER TABLE listas_compras_itens_new RENAME TO listas_compras_itens');
+      await tx.run('CREATE INDEX IF NOT EXISTS idx_listas_itens_lista ON listas_compras_itens(lista_id)');
+    });
+  }
+
   return dbAdapter;
 }
 

@@ -256,11 +256,15 @@
       <div id="lista-detalhe-card" class="card hidden">
         <div class="lista-detalhe-topo">
           <div>
-            <h3 id="lista-detalhe-nome">Lista</h3>
-            <p id="lista-detalhe-meta" class="help-text" style="margin-bottom: 0.15rem;"></p>
+            <div style="display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap;">
+              <h3 id="lista-detalhe-nome" style="margin: 0;">Lista</h3>
+              <span id="lista-detalhe-contador-badge" class="badge badge-warning" style="font-size: 0.9rem; padding: 0.25rem 0.65rem;">0/0</span>
+            </div>
+            <p id="lista-detalhe-meta" class="help-text" style="margin-bottom: 0.15rem; margin-top: 0.25rem;"></p>
             <p id="lista-detalhe-progresso" class="help-text"></p>
           </div>
-          <div class="lista-header-actions">
+          <div class="lista-header-actions lista-header-actions-5">
+            <button id="btn-compartilhar-pdf-lista" class="btn btn-primary btn-sm" type="button">Compartilhar PDF</button>
             <button id="btn-copiar-lista-aberta" class="btn btn-secondary btn-sm" type="button">Copiar lista</button>
             <button id="btn-toggle-finalizar-lista" class="btn btn-success btn-sm" type="button">Finalizar lista</button>
             <button id="btn-desmarcar-lista" class="btn btn-secondary btn-sm" type="button">Desmarcar flags</button>
@@ -269,14 +273,27 @@
         </div>
 
         <form id="form-add-item-lista" class="lista-add-form">
-          <div class="lista-add-prod-wrap">
+          <div class="lista-modo-tabs" role="group" aria-label="Tipo de inclusão">
+            <button type="button" id="btn-modo-prod-cadastrado" class="btn-filtro-lista active">Produto cadastrado</button>
+            <button type="button" id="btn-modo-item-manual" class="btn-filtro-lista">Item manual (só nesta lista)</button>
+          </div>
+
+          <div id="wrap-add-cadastrado" class="lista-add-prod-wrap">
             <label class="field-label" for="input-filtro-prod-lista">Filtrar produto</label>
             <input id="input-filtro-prod-lista" type="search" placeholder="Digite para filtrar produto..." />
             <label class="field-label" for="select-prod-lista">Produto cadastrado</label>
-            <select id="select-prod-lista" required>
+            <select id="select-prod-lista">
               <option value="">-- Selecione um produto cadastrado --</option>
             </select>
           </div>
+
+          <div id="wrap-add-manual" class="lista-add-prod-wrap hidden">
+            <label class="field-label" for="input-item-manual-nome">Nome do item manual (não vai para o cadastro)</label>
+            <input id="input-item-manual-nome" type="text" placeholder="Ex: Pão francês, Queijo minas, Gelo..." />
+            <label class="field-label" for="input-item-manual-secao">Seção (opcional)</label>
+            <input id="input-item-manual-secao" type="text" list="datalist-secoes" placeholder="Ex: PADARIA, MERCEARIA, AÇOUGUE..." />
+          </div>
+
           <div class="lista-add-qtd-wrap">
             <label class="field-label" for="input-qtd-lista">Quantidade desejada</label>
             <input id="input-qtd-lista" type="text" placeholder="Ex: 2" />

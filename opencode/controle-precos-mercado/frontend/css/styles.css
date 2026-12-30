@@ -811,6 +811,16 @@ textarea {
   width: 100%;
 }
 
+.lista-header-actions-5 {
+  grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
+}
+
+.lista-modo-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
 .lista-header-actions .btn,
 .lista-card-actions .btn,
 .lista-add-actions .btn {
