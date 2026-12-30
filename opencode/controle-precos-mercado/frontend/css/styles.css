@@ -1144,3 +1144,26 @@ textarea {
   color: var(--muted);
   word-break: break-all;
 }
+
+.offline-status-banner {
+  font-size: 0.82rem;
+  font-weight: 600;
+  padding: 0.35rem 0.75rem;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.offline-status-banner.is-online {
+  background: #f0fdf4;
+  color: #166534;
+  border-color: #bbf7d0;
+}
+
+.offline-status-banner.is-offline {
+  background: #fffbeb;
+  color: #92400e;
+  border-color: #fde68a;
+}

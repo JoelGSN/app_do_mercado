@@ -5,6 +5,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Controle de Preços de Mercado</title>
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" href="/icon-192.png" type="image/png" />
+  <link rel="apple-touch-icon" href="/icon-192.png" />
   <link rel="stylesheet" href="/css/styles.css" />
 </head>
 
@@ -234,6 +240,7 @@
     <section id="view-listas" class="view">
       <div class="section-header">
         <h2>Lista de Compras</h2>
+        <div id="lista-offline-banner" class="offline-status-banner is-online hidden"></div>
       </div>
 
       <div id="listas-overview" class="card">

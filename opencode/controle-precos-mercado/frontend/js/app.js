@@ -1,4 +1,28 @@
 import { buildListaComprasPdfBlob } from './pdfLista.js';
+import {
+  applyLocalListaMutation,
+  enqueueOfflineMutation,
+  flushOfflineQueue,
+  getCachedListaDetalhe,
+  getCachedListasSummary,
+  getCachedProdutos,
+  getCachedUser,
+  getOfflineStatusInfo,
+  isNetworkError,
+  saveCachedListaDetalhe,
+  saveCachedListasSummary,
+  saveCachedProdutos,
+  saveCachedUser,
+  syncAllOpenListsToOffline,
+} from './offlineListas.js';
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {
+      // ignora caso o navegador não suporte SW neste contexto
+    });
+  });
+}
 
 const state = {
   usuarioLogado: null,
@@ -90,6 +114,7 @@ async function apiFetch(url, options = {}) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     if (res.status === 401 && !url.startsWith('/api/auth/')) {
+      saveCachedUser(null);
       mostrarTelaAuth({ precisaCadastroInicial: false });
     }
     const err = new Error(data.erro || 'Erro na requisição.');
@@ -123,26 +148,50 @@ function mostrarTelaAuth({ precisaCadastroInicial }) {
   clearAuthAlert();
 }
 
-function mostrarSistemaAutenticado(usuario) {
+function mostrarSistemaAutenticado(usuario, options = {}) {
   state.usuarioLogado = usuario;
+  saveCachedUser(usuario);
   document.getElementById('usuario-logado-label').textContent = `Olá, ${usuario.nome}`;
   document.getElementById('auth-container').classList.add('hidden');
   document.getElementById('app-topbar').classList.remove('hidden');
   document.getElementById('app-main').classList.remove('hidden');
+
+  if (options.offlineBoot) {
+    switchView('listas');
+    return;
+  }
+
   switchView('dashboard');
+
+  // Pré-carrega automaticamente as listas em aberto para uso offline no mercado
+  flushOfflineQueue(apiFetch)
+    .then(() => apiFetch('/api/listas'))
+    .then((d) => syncAllOpenListsToOffline(apiFetch, d.listas || []))
+    .then(() => atualizarBannerOffline())
+    .catch(() => {
+      // ignora falha silenciosa de pré-cache
+    });
 }
 
 async function verificarSessaoInicial() {
   try {
     const status = await apiFetch('/api/auth/status');
     if (status.precisaCadastroInicial) {
+      saveCachedUser(null);
       mostrarTelaAuth({ precisaCadastroInicial: true });
     } else if (status.autenticado && status.usuario) {
       mostrarSistemaAutenticado(status.usuario);
     } else {
+      saveCachedUser(null);
       mostrarTelaAuth({ precisaCadastroInicial: false });
     }
   } catch (err) {
+    const cachedUser = getCachedUser();
+    if (isNetworkError(err) && cachedUser) {
+      mostrarSistemaAutenticado(cachedUser, { offlineBoot: true });
+      showAlert('Sem internet: abrindo Lista de Compras no modo offline.', 'info');
+      return;
+    }
     mostrarTelaAuth({ precisaCadastroInicial: false });
     showAuthAlert(err.message || 'Erro ao verificar sessão.');
   }
@@ -199,6 +248,7 @@ document.getElementById('btn-logout').addEventListener('click', async () => {
   } catch {
     // ignora
   }
+  saveCachedUser(null);
   mostrarTelaAuth({ precisaCadastroInicial: false });
 });
 
@@ -494,6 +544,51 @@ async function alterarStatusLista(listaId, finalizada, manterAberta = true) {
   }
 }
 
+function atualizarBannerOffline(forcedOffline = false) {
+  const banner = document.getElementById('lista-offline-banner');
+  if (!banner) return;
+  const info = getOfflineStatusInfo();
+  const isOffline = forcedOffline || !info.online;
+  banner.classList.remove('hidden', 'is-online', 'is-offline');
+
+  const horaStr = info.syncedAt
+    ? new Date(info.syncedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+    : null;
+  const pendStr = info.pendingCount > 0 ? ` • ${info.pendingCount} alteração(ões) pendente(s)` : '';
+
+  if (isOffline) {
+    banner.classList.add('is-offline');
+    banner.textContent = `Modo offline — listas salvas no celular${horaStr ? ` (${horaStr})` : ''}${pendStr}`;
+  } else {
+    banner.classList.add('is-online');
+    banner.textContent = horaStr
+      ? `Offline pronto — salvo às ${horaStr}${pendStr}`
+      : `Online${pendStr}`;
+  }
+}
+
+window.addEventListener('online', async () => {
+  atualizarBannerOffline(false);
+  if (!state.usuarioLogado) return;
+  try {
+    const { flushed } = await flushOfflineQueue(apiFetch);
+    if (flushed > 0) {
+      showAlert(`${flushed} alteração(ões) offline sincronizada(s) com sucesso!`, 'success');
+    }
+    if (listaAbertaId) {
+      abrirListaCompras(listaAbertaId);
+    } else if (!document.getElementById('view-listas').classList.contains('hidden')) {
+      loadListasCompras();
+    }
+  } catch {
+    // ignora
+  }
+});
+
+window.addEventListener('offline', () => {
+  atualizarBannerOffline(true);
+});
+
 async function loadListasCompras() {
   document.getElementById('listas-overview').classList.remove('hidden');
   document.getElementById('lista-detalhe-card').classList.add('hidden');
@@ -501,13 +596,28 @@ async function loadListasCompras() {
   listaAbertaObj = null;
 
   try {
+    await flushOfflineQueue(apiFetch);
     const data = await apiFetch('/api/listas');
-    const abertas = (data.listas || []).filter((l) => !l.finalizada);
-    const finalizadas = (data.listas || []).filter((l) => l.finalizada);
+    const listas = data.listas || [];
+    const abertas = listas.filter((l) => !l.finalizada);
+    const finalizadas = listas.filter((l) => l.finalizada);
 
     renderListaCards(abertas, 'listas-abertas-cards', 'Nenhuma lista em aberto. Crie uma nova lista acima!');
     renderListaCards(finalizadas, 'listas-finalizadas-cards', 'Nenhuma lista finalizada ainda.');
+
+    await syncAllOpenListsToOffline(apiFetch, listas);
+    atualizarBannerOffline(false);
   } catch (err) {
+    if (isNetworkError(err)) {
+      const cached = getCachedListasSummary();
+      const listas = cached?.listas || [];
+      const abertas = listas.filter((l) => !l.finalizada);
+      const finalizadas = listas.filter((l) => l.finalizada);
+      renderListaCards(abertas, 'listas-abertas-cards', 'Nenhuma lista salva offline no celular.');
+      renderListaCards(finalizadas, 'listas-finalizadas-cards', 'Nenhuma lista finalizada salva offline.');
+      atualizarBannerOffline(true);
+      return;
+    }
     showAlert(err.message, 'error');
   }
 }
@@ -549,12 +659,8 @@ document.getElementById('input-filtro-prod-lista').addEventListener('input', (e)
 });
 
 async function abrirListaCompras(listaId) {
-  try {
-    const [listaResp, prodResp] = await Promise.all([
-      apiFetch(`/api/listas/${listaId}`),
-      apiFetch('/api/produtos'),
-    ]);
-    state.produtos = prodResp.produtos;
+  const renderizarListaNaTela = (listaResp, produtosList, isOffline) => {
+    state.produtos = produtosList || [];
     const trocouLista = listaAbertaId !== listaId;
     listaAbertaId = listaId;
     listaAbertaObj = listaResp.lista;
@@ -583,8 +689,30 @@ async function abrirListaCompras(listaId) {
 
     document.getElementById('input-filtro-prod-lista').value = '';
     renderSelectProdutosLista('');
-    renderChecklistItens(listaResp.itens);
+    renderChecklistItens(listaResp.itens || []);
+    atualizarBannerOffline(isOffline);
+  };
+
+  try {
+    await flushOfflineQueue(apiFetch);
+    const [listaResp, prodResp] = await Promise.all([
+      apiFetch(`/api/listas/${listaId}`),
+      apiFetch('/api/produtos'),
+    ]);
+    saveCachedListaDetalhe(listaId, listaResp);
+    saveCachedProdutos(prodResp.produtos);
+    renderizarListaNaTela(listaResp, prodResp.produtos, false);
   } catch (err) {
+    if (isNetworkError(err)) {
+      const cachedLista = getCachedListaDetalhe(listaId);
+      const cachedProds = getCachedProdutos();
+      if (cachedLista?.lista) {
+        renderizarListaNaTela(cachedLista, cachedProds.produtos, true);
+        return;
+      }
+      showAlert('Esta lista ainda não foi salva no celular para uso offline.', 'error');
+      return;
+    }
     showAlert(err.message, 'error');
   }
 }
@@ -855,14 +983,31 @@ function renderChecklistItens(itens) {
     inp.addEventListener('change', async (e) => {
       const itemId = Number(e.target.dataset.itemId);
       const precoAtual = e.target.value.trim();
+      const url = `/api/listas/${listaAbertaId}/itens/${itemId}/preco-atual`;
+      const body = { precoAtual };
       try {
-        await apiFetch(`/api/listas/${listaAbertaId}/itens/${itemId}/preco-atual`, {
+        await apiFetch(url, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ precoAtual }),
+          body: JSON.stringify(body),
         });
         abrirListaCompras(listaAbertaId);
       } catch (err) {
+        if (isNetworkError(err)) {
+          const digits = precoAtual.replace(/[^\d,.-]/g, '').replace(',', '.');
+          const num = Number(digits);
+          const centavos = precoAtual && Number.isFinite(num) && num > 0 ? Math.round(num * 100) : null;
+          const updated = applyLocalListaMutation(listaAbertaId, (arr) =>
+            arr.map((i) => (Number(i.id) === itemId ? { ...i, preco_atual_centavos: centavos } : i))
+          );
+          enqueueOfflineMutation({ url, method: 'PATCH', body, localTempId: itemId });
+          if (updated) {
+            listaAbertaItensAtuais = updated.itens;
+            renderChecklistItens(updated.itens);
+          }
+          atualizarBannerOffline(true);
+          return;
+        }
         showAlert(err.message, 'error');
       }
     });
@@ -873,15 +1018,30 @@ function renderChecklistItens(itens) {
       const itemId = Number(btn.dataset.itemId);
       const sec = btn.dataset.secao;
       const levar = btn.dataset.levar === '1';
+      const url = `/api/listas/${listaAbertaId}/itens/${itemId}/levar`;
+      const body = { levar };
       try {
-        await apiFetch(`/api/listas/${listaAbertaId}/itens/${itemId}/levar`, {
+        await apiFetch(url, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ levar }),
+          body: JSON.stringify(body),
         });
         if (sec) secoesExpandidasManualmenteSet.delete(sec);
         abrirListaCompras(listaAbertaId);
       } catch (err) {
+        if (isNetworkError(err)) {
+          if (sec) secoesExpandidasManualmenteSet.delete(sec);
+          const updated = applyLocalListaMutation(listaAbertaId, (arr) =>
+            arr.map((i) => (Number(i.id) === itemId ? { ...i, levar: levar ? 1 : 0, pegou: levar ? i.pegou : 0 } : i))
+          );
+          enqueueOfflineMutation({ url, method: 'PATCH', body, localTempId: itemId });
+          if (updated) {
+            listaAbertaItensAtuais = updated.itens;
+            renderChecklistItens(updated.itens);
+          }
+          atualizarBannerOffline(true);
+          return;
+        }
         showAlert(err.message, 'error');
       }
     });
@@ -891,14 +1051,28 @@ function renderChecklistItens(itens) {
     inp.addEventListener('change', async (e) => {
       const itemId = Number(e.target.dataset.itemId);
       const quantidadeDesejada = e.target.value.trim();
+      const url = `/api/listas/${listaAbertaId}/itens/${itemId}/quantidade`;
+      const body = { quantidadeDesejada };
       try {
-        await apiFetch(`/api/listas/${listaAbertaId}/itens/${itemId}/quantidade`, {
+        await apiFetch(url, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ quantidadeDesejada }),
+          body: JSON.stringify(body),
         });
         abrirListaCompras(listaAbertaId);
       } catch (err) {
+        if (isNetworkError(err)) {
+          const updated = applyLocalListaMutation(listaAbertaId, (arr) =>
+            arr.map((i) => (Number(i.id) === itemId ? { ...i, quantidade_desejada: quantidadeDesejada || null } : i))
+          );
+          enqueueOfflineMutation({ url, method: 'PATCH', body, localTempId: itemId });
+          if (updated) {
+            listaAbertaItensAtuais = updated.itens;
+            renderChecklistItens(updated.itens);
+          }
+          atualizarBannerOffline(true);
+          return;
+        }
         showAlert(err.message, 'error');
       }
     });
@@ -909,15 +1083,30 @@ function renderChecklistItens(itens) {
       const itemId = Number(e.target.dataset.itemId);
       const sec = e.target.dataset.secao;
       const pegou = e.target.checked ? 1 : 0;
+      const url = `/api/listas/${listaAbertaId}/itens/${itemId}/flag`;
+      const body = { pegou };
       try {
-        await apiFetch(`/api/listas/${listaAbertaId}/itens/${itemId}/flag`, {
+        await apiFetch(url, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ pegou }),
+          body: JSON.stringify(body),
         });
         if (sec) secoesExpandidasManualmenteSet.delete(sec);
         abrirListaCompras(listaAbertaId);
       } catch (err) {
+        if (isNetworkError(err)) {
+          if (sec) secoesExpandidasManualmenteSet.delete(sec);
+          const updated = applyLocalListaMutation(listaAbertaId, (arr) =>
+            arr.map((i) => (Number(i.id) === itemId ? { ...i, pegou } : i))
+          );
+          enqueueOfflineMutation({ url, method: 'PATCH', body, localTempId: itemId });
+          if (updated) {
+            listaAbertaItensAtuais = updated.itens;
+            renderChecklistItens(updated.itens);
+          }
+          atualizarBannerOffline(true);
+          return;
+        }
         showAlert(err.message, 'error');
       }
     });
@@ -925,10 +1114,24 @@ function renderChecklistItens(itens) {
 
   box.querySelectorAll('.btn-rem-item-lista').forEach((btn) => {
     btn.addEventListener('click', async () => {
+      const itemId = Number(btn.dataset.itemId);
+      const url = `/api/listas/${listaAbertaId}/itens/${itemId}`;
       try {
-        await apiFetch(`/api/listas/${listaAbertaId}/itens/${btn.dataset.itemId}`, { method: 'DELETE' });
+        await apiFetch(url, { method: 'DELETE' });
         abrirListaCompras(listaAbertaId);
       } catch (err) {
+        if (isNetworkError(err)) {
+          const updated = applyLocalListaMutation(listaAbertaId, (arr) =>
+            arr.filter((i) => Number(i.id) !== itemId)
+          );
+          enqueueOfflineMutation({ url, method: 'DELETE', localTempId: itemId });
+          if (updated) {
+            listaAbertaItensAtuais = updated.itens;
+            renderChecklistItens(updated.itens);
+          }
+          atualizarBannerOffline(true);
+          return;
+        }
         showAlert(err.message, 'error');
       }
     });
@@ -962,16 +1165,45 @@ document.getElementById('form-add-item-lista').addEventListener('submit', async 
       showAlert('Digite o nome do item manual para adicionar à lista.', 'error');
       return;
     }
+    const url = `/api/listas/${listaAbertaId}/itens`;
+    const body = { itemManual: { nome, secao }, quantidadeDesejada };
     try {
-      await apiFetch(`/api/listas/${listaAbertaId}/itens`, {
+      await apiFetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ itemManual: { nome, secao }, quantidadeDesejada }),
+        body: JSON.stringify(body),
       });
       document.getElementById('input-item-manual-nome').value = '';
       document.getElementById('input-qtd-lista').value = '';
       abrirListaCompras(listaAbertaId);
     } catch (err) {
+      if (isNetworkError(err)) {
+        const tempId = -Date.now();
+        const novoItem = {
+          id: tempId,
+          lista_id: listaAbertaId,
+          produto_id: null,
+          nome_padronizado: nome.toUpperCase(),
+          secao: secao ? secao.toUpperCase() : null,
+          quantidade_desejada: quantidadeDesejada || null,
+          pegou: 0,
+          levar: 1,
+          preco_atual_centavos: null,
+          adicionado_por_nome: state.usuarioLogado?.nome || 'Offline',
+          item_manual: 1,
+          ultimosPrecos: [],
+        };
+        const updated = applyLocalListaMutation(listaAbertaId, (arr) => [...arr, novoItem]);
+        enqueueOfflineMutation({ url, method: 'POST', body });
+        document.getElementById('input-item-manual-nome').value = '';
+        document.getElementById('input-qtd-lista').value = '';
+        if (updated) {
+          listaAbertaItensAtuais = updated.itens;
+          renderChecklistItens(updated.itens);
+        }
+        atualizarBannerOffline(true);
+        return;
+      }
       showAlert(err.message, 'error');
     }
     return;
